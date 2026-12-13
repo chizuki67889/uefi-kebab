@@ -70,26 +70,26 @@ APRIORI DXE {
   INF EmbeddedPkg/RealTimeClockRuntimeDxe/RealTimeClockRuntimeDxe.inf
   INF MdeModulePkg/Universal/PrintDxe/PrintDxe.inf
   INF MdeModulePkg/Universal/DevicePathDxe/DevicePathDxe.inf
-  INF MdeModulePkg/Universal/CapsuleRuntimeDxe/CapsuleRuntimeDxe.inf
+    INF MdeModulePkg/Universal/CapsuleRuntimeDxe/CapsuleRuntimeDxe.inf
   INF MdeModulePkg/Universal/HiiDatabaseDxe/HiiDatabaseDxe.inf
   INF MdeModulePkg/Universal/BdsDxe/BdsDxe.inf
 
   INF Binaries/kebab/QcomPkg/Drivers/SPIDxe/SPIDxe.inf
   INF Binaries/kebab/QcomPkg/Drivers/AdcDxe/AdcDxe.inf
-  INF Binaries/kebab/QcomPkg/Drivers/UsbPwrCtrlDxe/UsbPwrCtrlDxe.inf
+  # INF Binaries/kebab/QcomPkg/Drivers/UsbPwrCtrlDxe/UsbPwrCtrlDxe.inf   # USB removed: its ExitBootServices handler hangs
   INF Binaries/kebab/QcomPkg/Drivers/QcomChargerDxe/QcomChargerDxeLA.inf
   INF Binaries/kebab/QcomPkg/Drivers/ChargerExDxe/ChargerExDxe.inf
-  INF Binaries/kebab/QcomPkg/Drivers/UsbfnDwc3Dxe/UsbfnDwc3Dxe.inf
+  # INF Binaries/kebab/QcomPkg/Drivers/UsbfnDwc3Dxe/UsbfnDwc3Dxe.inf   # USB removed: its ExitBootServices handler hangs
   INF Binaries/kebab/QcomPkg/Drivers/XhciPciEmulationDxe/XhciPciEmulationDxe.inf
   INF Binaries/kebab/QcomPkg/Drivers/XhciDxe/XhciDxe.inf
 
-  INF MdeModulePkg/Bus/Usb/UsbBusDxe/UsbBusDxe.inf
-  INF MdeModulePkg/Bus/Usb/UsbKbDxe/UsbKbDxe.inf
-  INF MdeModulePkg/Bus/Usb/UsbMassStorageDxe/UsbMassStorageDxe.inf
+  # INF MdeModulePkg/Bus/Usb/UsbBusDxe/UsbBusDxe.inf   # USB removed: its ExitBootServices handler hangs
+  # INF MdeModulePkg/Bus/Usb/UsbKbDxe/UsbKbDxe.inf   # USB removed: its ExitBootServices handler hangs
+  # INF MdeModulePkg/Bus/Usb/UsbMassStorageDxe/UsbMassStorageDxe.inf   # USB removed: its ExitBootServices handler hangs
 
-  INF Binaries/kebab/QcomPkg/Drivers/UsbMsdDxe/UsbMsdDxe.inf
-  INF Binaries/kebab/QcomPkg/Drivers/UsbDeviceDxe/UsbDeviceDxe.inf
-  INF Binaries/kebab/QcomPkg/Drivers/UsbConfigDxe/UsbConfigDxe.inf
+  # INF Binaries/kebab/QcomPkg/Drivers/UsbMsdDxe/UsbMsdDxe.inf   # USB removed: its ExitBootServices handler hangs
+  # INF Binaries/kebab/QcomPkg/Drivers/UsbDeviceDxe/UsbDeviceDxe.inf   # USB removed: its ExitBootServices handler hangs
+  # INF Binaries/kebab/QcomPkg/Drivers/UsbConfigDxe/UsbConfigDxe.inf   # USB removed: its ExitBootServices handler hangs
   INF Binaries/kebab/QcomPkg/Drivers/ButtonsDxe/ButtonsDxe.inf
   INF Binaries/kebab/QcomPkg/Drivers/TsensDxe/TsensDxe.inf
   INF Binaries/kebab/QcomPkg/Drivers/LimitsDxe/LimitsDxe.inf

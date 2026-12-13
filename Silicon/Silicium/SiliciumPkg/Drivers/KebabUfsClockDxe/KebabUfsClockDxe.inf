@@ -1,0 +1,27 @@
+## @file
+#  Kebab UFS clock bring-up (firmware side).
+##
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = KebabUfsClockDxe
+  FILE_GUID                      = 4f1c9a02-6b7d-4d31-9a55-1c2f3e4d5a66
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 1.0
+  ENTRY_POINT                    = KebabUfsClockDxeEntry
+
+[Sources]
+  KebabUfsClockDxe.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  Silicon/Silicium/SiliciumPkg/SiliciumPkg.dec
+
+[LibraryClasses]
+  UefiDriverEntryPoint
+  UefiBootServicesTableLib
+  DebugLib
+  IoLib
+  BaseLib
+
+[Depex]
+  TRUE

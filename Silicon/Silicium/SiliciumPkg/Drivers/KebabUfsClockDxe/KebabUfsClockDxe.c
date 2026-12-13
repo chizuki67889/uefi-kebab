@@ -1,0 +1,356 @@
+/** @file
+  Kebab UFS clock bring-up (firmware side).
+
+  XNU cannot touch the UFS RCG roots: raising CMD.UPDATE wedges the interconnect
+  on the very next read of the same register, at every parent configuration and
+  with HW_CLK_CTRL untouched.  This driver performs the same programming from DXE
+  instead, where the clock controller is driven through the platform's own
+  RPMh/clock environment.
+
+  It is write-then-wait only: after UPDATE the RCG register is not read back,
+  because that read is what stalls.  The outcome is observed later from XNU
+  (KebabRpmhProbeDxe style logging plus the kebab_ufs GCC probe).
+
+  Register facts, all from the vendor kernel through
+  drivers/Sm8250Ufs/Sm8250Facts.h of the sibling port:
+    GCC base            0x00100000
+    UFS PHY GDSC        0x77004   bit0 SW_COLLAPSE, bit31 PWR_ON
+    UFS branches        0x77010 0x77018 0x7701c 0x77020 0x7705c 0x77064
+                        0x7709c 0x770b8 0x770cc   (bit0 enable, bit1 hw gate)
+    RCG roots           0x77024 0x7706c 0x77084 (parent map_0: BI_TCXO 0,
+                        GPLL0_OUT_MAIN 1, GPLL0_OUT_EVEN 6) and 0x770a0
+                        (map_3: BI_TCXO 0)
+    CMD_RCGR            bit0 UPDATE, bit1 ROOT_EN, bit31 ROOT_OFF
+    CFG_RCGR            [4:0] SRC_DIV, [10:8] SRC_SEL
+**/
+#include <Uefi.h>
+#include <Library/UefiBootServicesTableLib.h>
+#include <Library/DebugLib.h>
+#include <Library/IoLib.h>
+
+#define KEBAB_GCC_BASE        0x00100000ULL
+#define KEBAB_PHY_BASE        0x01D87000ULL
+#define KEBAB_UFS_HC_BASE     0x01D84000ULL
+#define KEBAB_UFS_CFG1        0x0DC
+#define KEBAB_UFS_HCE         0x034
+#define KEBAB_UFS_HCS         0x030
+#define KEBAB_UFS_PHY_SOFT_RESET  (1U << 1)
+#define KEBAB_UFS_QUNIPRO_SEL     (1U << 0)
+#define KEBAB_PHY_POWER_DOWN  0x0C04
+#define KEBAB_PHY_SW_RESET    0x0C08
+#define KEBAB_PHY_START       0x0C00
+#define KEBAB_PHY_PCS_READY   0x0D80
+#define KEBAB_PHY_RX0_IF_MODE 0x0734
+#define KEBAB_UFS_HCS         0x030
+#define KEBAB_UFS_HCE         0x034
+#define KEBAB_UFS_IS          0x020
+#define KEBAB_UFS_UIC_CMD     0x090
+#define KEBAB_UFS_UIC_ARG1    0x094
+#define KEBAB_UFS_UIC_ARG2    0x098
+#define KEBAB_UFS_UIC_ARG3    0x09C
+#define KEBAB_UFS_IS_UCCS     (1U << 10)
+#define KEBAB_UFS_HCS_UIC_READY  (1U << 4)
+
+#define KEBAB_UIC_DME_GET     0x01
+#define KEBAB_UIC_DME_SET     0x02
+#define KEBAB_UIC_DME_ENABLE  0x12
+#define KEBAB_UIC_DME_RESET   0x14
+
+/* UniPro MIB attributes, from the vendor ufs-qcom.h and the UniPro spec. */
+#define KEBAB_MIB_PA_LOCAL_TX_LCC_ENABLE   0x0026
+#define KEBAB_MIB_DME_VS_CORE_CLK_CTRL     0xD002
+#define KEBAB_MIB_PA_VS_CORE_CLK_40NS      0x9007
+
+#define KEBAB_PHY_RX1_IF_MODE 0x0B34
+
+/* apps-SMMU (sm8250: iommu@15000000), layout from QcomPkg ArmSmmuDetachLib. */
+#define KEBAB_SMMU_BASE        0x15000000ULL
+#define KEBAB_SMMU_ID0         0x020
+#define KEBAB_SMMU_SMR(n)      (0x800 + ((n) * 4))
+#define KEBAB_SMMU_S2CR(n)     (0xC00 + ((n) * 4))
+#define KEBAB_SMMU_SMR_VALID   (1U << 31)
+#define KEBAB_SMMU_S2CR_BYPASS (1U << 16)
+#define KEBAB_SMMU_TLBIALLNSNH 0x070
+#define KEBAB_SMMU_STLBGSTATUS 0x074
+
+
+#define KEBAB_RCG_CMD(off)   (KEBAB_GCC_BASE + (off))
+#define KEBAB_RCG_CFG(off)   (KEBAB_GCC_BASE + (off) + 4)
+
+/* Vendor QMP v4 calibration tables (phy-qcom-ufs-qmp-v4.h), offsets in the PHY window. */
+STATIC CONST UINT32  KebabPhyRateA[76][2] = {
+	{ 0xC04, 0x01 }, { 0x094, 0xD9 }, { 0x158, 0x11 }, { 0x15C, 0x00 }, { 0x0A4, 0x01 }, 
+	{ 0x10C, 0x02 }, { 0x058, 0x0F }, { 0x124, 0x00 }, { 0x1BC, 0x11 }, { 0x0BC, 0x82 }, 
+	{ 0x074, 0x06 }, { 0x07C, 0x16 }, { 0x084, 0x36 }, { 0x0AC, 0xFF }, { 0x0B0, 0x0C }, 
+	{ 0x1AC, 0xAC }, { 0x1B0, 0x1E }, { 0x0C4, 0x98 }, { 0x078, 0x06 }, { 0x080, 0x16 }, 
+	{ 0x088, 0x36 }, { 0x0B4, 0x32 }, { 0x0B8, 0x0F }, { 0x1B4, 0xDD }, { 0x1B8, 0x23 }, 
+	{ 0x4D8, 0x06 }, { 0x4DC, 0x03 }, { 0x4E0, 0x01 }, { 0x4E4, 0x00 }, { 0x484, 0xE5 }, 
+	{ 0x4B8, 0x0C }, { 0x720, 0x24 }, { 0x71C, 0x0F }, { 0x724, 0x1E }, { 0x728, 0x18 }, 
+	{ 0x630, 0x0A }, { 0x634, 0x5A }, { 0x644, 0xF1 }, { 0x63C, 0x80 }, { 0x648, 0x81 }, 
+	{ 0x608, 0x0E }, { 0x614, 0x04 }, { 0x680, 0x6F }, { 0x6E8, 0x04 }, { 0x6EC, 0x00 }, 
+	{ 0x6F0, 0x09 }, { 0x6F4, 0x07 }, { 0x710, 0x17 }, { 0x714, 0x00 }, { 0x700, 0x20 }, 
+	{ 0x6F8, 0x80 }, { 0x6FC, 0x01 }, { 0x770, 0x3F }, { 0x774, 0xFF }, { 0x778, 0xFF }, 
+	{ 0x77C, 0x7F }, { 0x780, 0x2C }, { 0x784, 0x6D }, { 0x788, 0x6D }, { 0x78C, 0xED }, 
+	{ 0x790, 0x3B }, { 0x794, 0x3C }, { 0x798, 0xE0 }, { 0x79C, 0xC8 }, { 0x7A0, 0xC8 }, 
+	{ 0x7A4, 0x3B }, { 0x7A8, 0xB1 }, { 0x7BC, 0x0C }, { 0x6DC, 0x0F }, { 0xD58, 0x6D }, 
+	{ 0xC30, 0x10 }, { 0xC38, 0x02 }, { 0xDD8, 0x43 }, { 0xD24, 0x1F }, { 0xD50, 0xFF }, 
+	{ 0xC60, 0x0A }, 
+};
+
+STATIC CONST UINT32  KebabPhySecondLane[45][2] = {
+	{ 0x8D8, 0x06 }, { 0x8DC, 0x03 }, { 0x8E0, 0x01 }, { 0x8E4, 0x00 }, { 0x884, 0xE5 }, 
+	{ 0x8B8, 0x0C }, { 0xB20, 0x24 }, { 0xB1C, 0x0F }, { 0xB24, 0x1E }, { 0xB28, 0x18 }, 
+	{ 0xA30, 0x0A }, { 0xA34, 0x5A }, { 0xA44, 0xF1 }, { 0xA3C, 0x80 }, { 0xA48, 0x81 }, 
+	{ 0xA08, 0x0E }, { 0xA14, 0x04 }, { 0xA80, 0x6F }, { 0xAE8, 0x04 }, { 0xAEC, 0x00 }, 
+	{ 0xAF0, 0x09 }, { 0xAF4, 0x07 }, { 0xB10, 0x17 }, { 0xB14, 0x00 }, { 0xB00, 0x20 }, 
+	{ 0xAF8, 0x80 }, { 0xAFC, 0x01 }, { 0xB70, 0x3F }, { 0xB74, 0xFF }, { 0xB78, 0xFF }, 
+	{ 0xB7C, 0x7F }, { 0xB80, 0x2C }, { 0xB84, 0x6D }, { 0xB88, 0x6D }, { 0xB8C, 0xED }, 
+	{ 0xB90, 0x3B }, { 0xB94, 0x3C }, { 0xB98, 0xE0 }, { 0xB9C, 0xC8 }, { 0xBA0, 0xC8 }, 
+	{ 0xBA4, 0x3B }, { 0xBA8, 0xB1 }, { 0xBBC, 0x0C }, { 0xADC, 0x0F }, { 0xDE0, 0x02 }, 
+};
+
+STATIC
+VOID
+KebabSmmuOpenStream (
+  IN UINT32  Sid
+  )
+{
+  UINT32  Index;
+  UINT32  Num;
+  UINT32  S2cr;
+  UINT32  Slot;
+  UINT32  Smr;
+
+  Num  = MmioRead32 (KEBAB_SMMU_BASE + KEBAB_SMMU_ID0) & 0xFFU;
+  Slot = 0xFFFFFFFFU;
+
+  /* Prefer the slot that already matches this stream id. */
+  for (Index = 0; Index < Num; Index++) {
+    Smr = MmioRead32 (KEBAB_SMMU_BASE + KEBAB_SMMU_SMR (Index));
+    if (((Smr & KEBAB_SMMU_SMR_VALID) != 0) && ((Smr & 0xFFFFU) == Sid)) {
+      Slot = Index;
+      break;
+    }
+  }
+
+  /* Otherwise take a slot that is currently invalid. */
+  if (Slot == 0xFFFFFFFFU) {
+    for (Index = 0; Index < Num; Index++) {
+      Smr = MmioRead32 (KEBAB_SMMU_BASE + KEBAB_SMMU_SMR (Index));
+      if ((Smr & KEBAB_SMMU_SMR_VALID) == 0) {
+        Slot = Index;
+        break;
+      }
+    }
+  }
+
+  if (Slot == 0xFFFFFFFFU) {
+    DEBUG ((DEBUG_ERROR, "[KUFSMMU] sid %x: no free stream slot of %u\n", Sid, Num));
+    return;
+  }
+
+  S2cr = MmioRead32 (KEBAB_SMMU_BASE + KEBAB_SMMU_S2CR (Slot));
+  Smr  = MmioRead32 (KEBAB_SMMU_BASE + KEBAB_SMMU_SMR (Slot));
+  DEBUG ((DEBUG_ERROR, "[KUFSMMU] sid %x slot %u before smr %x s2cr %x\n",
+    Sid, Slot, Smr, S2cr));
+
+  /* Bypass first, so a transient match can never reach a stale context bank. */
+  MmioWrite32 (KEBAB_SMMU_BASE + KEBAB_SMMU_S2CR (Slot), KEBAB_SMMU_S2CR_BYPASS);
+  MmioWrite32 (KEBAB_SMMU_BASE + KEBAB_SMMU_SMR (Slot), KEBAB_SMMU_SMR_VALID | Sid);
+
+  DEBUG ((DEBUG_ERROR, "[KUFSMMU] sid %x slot %u after smr %x s2cr %x\n",
+    Sid, Slot,
+    MmioRead32 (KEBAB_SMMU_BASE + KEBAB_SMMU_SMR (Slot)),
+    MmioRead32 (KEBAB_SMMU_BASE + KEBAB_SMMU_S2CR (Slot))));
+}
+
+STATIC
+VOID
+KebabSmmuSetup (
+  VOID
+  )
+{
+  UINT32  Index;
+
+  DEBUG ((DEBUG_ERROR, "[KUFSMMU] id0 %x\n",
+    MmioRead32 (KEBAB_SMMU_BASE + KEBAB_SMMU_ID0)));
+
+  /* The two stream ids Linux lists for the sm8250 UFS node. */
+  KebabSmmuOpenStream (0x0E0);
+  KebabSmmuOpenStream (0x4E0);
+
+  MmioWrite32 (KEBAB_SMMU_BASE + KEBAB_SMMU_TLBIALLNSNH, 1);
+  for (Index = 0; Index < 100; Index++) {
+    if ((MmioRead32 (KEBAB_SMMU_BASE + KEBAB_SMMU_STLBGSTATUS) & 1U) == 0) {
+      break;
+    }
+    gBS->Stall (10);
+  }
+
+  DEBUG ((DEBUG_ERROR, "[KUFSMMU] tlb gstatus %x\n",
+    MmioRead32 (KEBAB_SMMU_BASE + KEBAB_SMMU_STLBGSTATUS)));
+}
+
+STATIC
+VOID
+KebabPhyWriteTable (
+  IN UINT32        Base,
+  IN CONST UINT32  (*Table)[2],
+  IN UINT32        Count
+  )
+{
+  UINT32  Index;
+
+  for (Index = 0; Index < Count; Index++) {
+    MmioWrite32 (Base + Table[Index][0], Table[Index][1]);
+  }
+}
+
+/*
+ * The full vendor sequence from ufs_qcom_power_up_sequence() and
+ * ufs_qcom_phy_qmp_v4_{power_control,phy_calibrate,start_serdes,is_pcs_ready}().
+ * XNU cannot run it: a store to REG_UFS_CFG1 does not retire once the QSERDES PLL
+ * has been reset (noBootLog241-A), and after the SerDes start even a CFG1 load
+ * stalls (noBootLog244-A), so the controller-side PHY reset and the QUNIPRO select
+ * have to happen here, where the whole sequence retires.
+ */
+STATIC
+EFI_STATUS
+KebabUfsPhyBringUp (
+  VOID
+  )
+{
+  UINT32  Cfg1;
+  UINT32  Index;
+  UINT32  Pcs;
+  UINT32  Hcs;
+  UINT32  Value;
+
+  /* 1. CFG1 PHY soft reset pulse: assert, >=125 us, deassert, 1 ms. */
+  Cfg1 = MmioRead32 (KEBAB_UFS_HC_BASE + KEBAB_UFS_CFG1);
+  DEBUG ((DEBUG_ERROR, "[KUFSPHY] cfg1 before %x\n", Cfg1));
+  MmioWrite32 (KEBAB_UFS_HC_BASE + KEBAB_UFS_CFG1, Cfg1 | KEBAB_UFS_PHY_SOFT_RESET);
+  gBS->Stall (200);
+  MmioWrite32 (KEBAB_UFS_HC_BASE + KEBAB_UFS_CFG1, Cfg1 & ~KEBAB_UFS_PHY_SOFT_RESET);
+  gBS->Stall (1000);
+  DEBUG ((DEBUG_ERROR, "[KUFSPHY] cfg1 after %x\n",
+    MmioRead32 (KEBAB_UFS_HC_BASE + KEBAB_UFS_CFG1)));
+
+  /* 2. power control: clear the RX clock-edge select, leave analog collapse. */
+  Value = MmioRead32 (KEBAB_PHY_BASE + KEBAB_PHY_RX0_IF_MODE);
+  MmioWrite32 (KEBAB_PHY_BASE + KEBAB_PHY_RX0_IF_MODE, Value & ~(1U << 5));
+  Value = MmioRead32 (KEBAB_PHY_BASE + KEBAB_PHY_RX1_IF_MODE);
+  MmioWrite32 (KEBAB_PHY_BASE + KEBAB_PHY_RX1_IF_MODE, Value & ~(1U << 5));
+  MmioWrite32 (KEBAB_PHY_BASE + KEBAB_PHY_POWER_DOWN, 0x1);
+  gBS->Stall (1000);
+  DEBUG ((DEBUG_ERROR, "[KUFSPHY] power down ctrl %x\n",
+    MmioRead32 (KEBAB_PHY_BASE + KEBAB_PHY_POWER_DOWN)));
+
+  /* 3. calibration tables between a QSERDES COM software reset. */
+  MmioWrite32 (KEBAB_PHY_BASE + KEBAB_PHY_SW_RESET, 0x01);
+  KebabPhyWriteTable (KEBAB_PHY_BASE, KebabPhyRateA, ARRAY_SIZE (KebabPhyRateA));
+  KebabPhyWriteTable (KEBAB_PHY_BASE, KebabPhySecondLane, ARRAY_SIZE (KebabPhySecondLane));
+  MmioWrite32 (KEBAB_PHY_BASE + KEBAB_PHY_SW_RESET, 0x00);
+  DEBUG ((DEBUG_ERROR, "[KUFSPHY] tables done %u + %u\n",
+    (UINT32)ARRAY_SIZE (KebabPhyRateA), (UINT32)ARRAY_SIZE (KebabPhySecondLane)));
+
+  /* 4. SerDes start, then poll the PCS. */
+  Value = MmioRead32 (KEBAB_PHY_BASE + KEBAB_PHY_START);
+  MmioWrite32 (KEBAB_PHY_BASE + KEBAB_PHY_START, Value | 0x1);
+  DEBUG ((DEBUG_ERROR, "[KUFSPHY] serdes start %x\n",
+    MmioRead32 (KEBAB_PHY_BASE + KEBAB_PHY_START)));
+
+  Pcs = 0;
+  for (Index = 0; Index < 200; Index++) {
+    Pcs = MmioRead32 (KEBAB_PHY_BASE + KEBAB_PHY_PCS_READY);
+    if ((Pcs & 1U) != 0) {
+      break;
+    }
+    gBS->Stall (1000);
+  }
+  DEBUG ((DEBUG_ERROR, "[KUFSPHY] pcs raw %x ready %u at %u ms\n",
+    Pcs, (Pcs & 1U), Index));
+
+  /* 5. QUNIPRO select, as ufs_qcom_select_unipro_mode() does after PCS ready. */
+  Cfg1 = MmioRead32 (KEBAB_UFS_HC_BASE + KEBAB_UFS_CFG1);
+  MmioWrite32 (KEBAB_UFS_HC_BASE + KEBAB_UFS_CFG1, Cfg1 | KEBAB_UFS_QUNIPRO_SEL);
+  Hcs = MmioRead32 (KEBAB_UFS_HC_BASE + KEBAB_UFS_HCS);
+  DEBUG ((DEBUG_ERROR, "[KUFSPHY] cfg1 qunipro %x hcs %x\n",
+    MmioRead32 (KEBAB_UFS_HC_BASE + KEBAB_UFS_CFG1), Hcs));
+
+  return EFI_SUCCESS;
+}
+
+STATIC
+VOID
+KebabUfsClockRcg (
+  IN UINT32  CmdOff,
+  IN UINT32  SrcSel
+  )
+{
+  UINT32  Cmd;
+  UINT32  Cfg;
+
+  Cmd = MmioRead32 (KEBAB_RCG_CMD (CmdOff));
+  Cfg = MmioRead32 (KEBAB_RCG_CFG (CmdOff));
+  DEBUG ((DEBUG_ERROR, "[KUFSCLK] rcg %x before cmd %x cfg %x\n", CmdOff, Cmd, Cfg));
+
+  Cfg &= ~(0x7U << 8);
+  Cfg |= (SrcSel & 7U) << 8;
+  MmioWrite32 (KEBAB_RCG_CFG (CmdOff), Cfg);
+  DEBUG ((DEBUG_ERROR, "[KUFSCLK] rcg %x cfg <- %x (sel %u)\n", CmdOff, Cfg, SrcSel));
+
+  MmioWrite32 (KEBAB_RCG_CMD (CmdOff), Cmd | (1U << 1));           /* ROOT_EN */
+  MmioWrite32 (KEBAB_RCG_CMD (CmdOff), Cmd | (1U << 1) | (1U << 0)); /* UPDATE */
+  gBS->Stall (10000);
+  /* deliberately no read-back: that read is what stalls the bus */
+}
+
+EFI_STATUS
+EFIAPI
+KebabUfsClockDxeEntry (
+  IN EFI_HANDLE        ImageHandle,
+  IN EFI_SYSTEM_TABLE  *SystemTable
+  )
+{
+  STATIC CONST UINT32  Branches[] = {
+    0x77010, 0x77018, 0x7701c, 0x77020, 0x7705c, 0x77064, 0x7709c, 0x770b8, 0x770cc,
+  };
+  STATIC CONST UINT32  Roots[]  = { 0x77024, 0x7706c, 0x77084, 0x770a0 };
+  STATIC CONST UINT32  SrcSel[] = { 1, 1, 1, 0 };
+  UINT32               Gdsc;
+  UINT32               Index;
+  UINT32               Value;
+
+  /* 1. power domain */
+  Gdsc = MmioRead32 (KEBAB_GCC_BASE + 0x77004);
+  DEBUG ((DEBUG_ERROR, "[KUFSCLK] gdsc before %x\n", Gdsc));
+  MmioWrite32 (KEBAB_GCC_BASE + 0x77004, Gdsc & ~1U);
+  for (Index = 0; Index < 1000; Index++) {
+    if ((MmioRead32 (KEBAB_GCC_BASE + 0x77004) & (1U << 31)) != 0) {
+      break;
+    }
+    gBS->Stall (10);
+  }
+  DEBUG ((DEBUG_ERROR, "[KUFSCLK] gdsc after %x\n", MmioRead32 (KEBAB_GCC_BASE + 0x77004)));
+
+  /* 2. branch clocks: enable, drop hardware gating */
+  for (Index = 0; Index < ARRAY_SIZE (Branches); Index++) {
+    Value = MmioRead32 (KEBAB_GCC_BASE + Branches[Index]);
+    MmioWrite32 (KEBAB_GCC_BASE + Branches[Index], (Value | 1U) & ~2U);
+    DEBUG ((DEBUG_ERROR, "[KUFSCLK] branch %x %x -> %x\n", Branches[Index], Value,
+      MmioRead32 (KEBAB_GCC_BASE + Branches[Index])));
+  }
+
+  /* 3. roots */
+  for (Index = 0; Index < ARRAY_SIZE (Roots); Index++) {
+    KebabUfsClockRcg (Roots[Index], SrcSel[Index]);
+  }
+
+  DEBUG ((DEBUG_ERROR, "[KUFSCLK] done, no read-back after UPDATE\n"));
+
+  KebabSmmuSetup ();
+  KebabUfsPhyBringUp ();
+
+  return EFI_SUCCESS;
+}

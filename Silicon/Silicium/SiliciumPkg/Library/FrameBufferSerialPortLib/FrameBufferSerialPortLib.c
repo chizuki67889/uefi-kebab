@@ -7,6 +7,35 @@
 #include "FrameBuffer.h"
 #include "Font.h"
 
+#include <KebabFwLog.h>
+
+#define KEBAB_FWLOG_PA_LOCAL 0xF44C0000ULL
+
+/** Append to the firmware log ring; no-op until KebabFwLogDxe sets the magic. */
+STATIC
+VOID
+KebabFwLogAppend (
+  IN CONST UINT8  *Buffer,
+  IN UINTN        Length
+  )
+{
+  volatile UINT32 *Magic = (volatile UINT32 *)(UINTN)KEBAB_FWLOG_PA_LOCAL;
+  volatile UINT64 *Head  = (volatile UINT64 *)(UINTN)(KEBAB_FWLOG_PA_LOCAL + 8);
+  volatile UINT8  *Data  = (volatile UINT8 *)(UINTN)(KEBAB_FWLOG_PA_LOCAL + 16);
+  UINT64           head;
+  UINTN            index;
+
+  if (Buffer == NULL || Length == 0 || *Magic != KEBAB_FWLOG_MAGIC) {
+    return;
+  }
+  head = *Head;
+  for (index = 0; index < Length; index++) {
+    Data[(head + index) % KEBAB_FWLOG_DATA_SIZE] = Buffer[index];
+  }
+  __atomic_store_n (Head, head + Length, __ATOMIC_RELEASE);
+}
+
+
 inline
 STATIC
 UINT8*
@@ -261,6 +290,9 @@ SerialPortWrite (
   if (InterruptState) {
     ArmDisableInterrupts ();
   }
+
+  // KEBAB: keep a copy of everything rendered so XNU can read it back later
+  KebabFwLogAppend (Buffer, NumberOfBytes);
 
   // Write Debug Message to Frame Buffer
   for (UINTN i = 0; i < NumberOfBytes; i++) {

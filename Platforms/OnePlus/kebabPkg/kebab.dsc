@@ -24,6 +24,7 @@
   SKUID_IDENTIFIER               = DEFAULT
   FLASH_DEFINITION               = kebabPkg/kebab.fdf
   USE_CUSTOM_DISPLAY_DRIVER      = 0
+  USE_UART                       = 0
 
   #
   # 0 = SM8250
@@ -35,6 +36,7 @@
 !include KonaPkg/KonaPkg.dsc.inc
 
 [PcdsFixedAtBuild]
+
   #
   # DDR Memory
   #
@@ -79,7 +81,33 @@
   ConfigurationMapLib|kebabPkg/Library/ConfigurationMapLib/ConfigurationMapLib.inf
 
 [Components]
+  SiliciumPkg/Drivers/KebabFwLogDxe/KebabFwLogDxe.inf
+  SiliciumPkg/Drivers/KebabRpmhProbeDxe/KebabRpmhProbeDxe.inf
+  SiliciumPkg/Drivers/KebabUfsClockDxe/KebabUfsClockDxe.inf
   #
   # ACPI Tables
   #
   kebab/AcpiTables.inf
+
+[LibraryClasses]
+  UniXNULib|UniXNUPkg/Library/UniXNULib/UniXNULib.inf
+  FileExplorerLib|MdeModulePkg/Library/FileExplorerLib/FileExplorerLib.inf
+  AdvancedLoggerLib|AdvLoggerPkg/Library/AdvancedLoggerLib/Dxe/AdvancedLoggerLib.inf
+  AdvancedLoggerAccessLib|AdvLoggerPkg/Library/AdvancedLoggerAccessLib/AdvancedLoggerAccessLib.inf
+  QrEncoderLib|MsGraphicsPkg/Library/QrEncoderLib/QrEncoderLib.inf
+  FdtLib|MdePkg/Library/BaseFdtLib/BaseFdtLib.inf
+  HobLib|MdePkg/Library/DxeHobLib/DxeHobLib.inf
+
+[Packages]
+  UniXNUPkg/UniXNUPkg.dec
+  AdvLoggerPkg/AdvLoggerPkg.dec
+  MsGraphicsPkg/MsGraphicsPkg.dec
+
+[Components]
+  UniXNUPkg/Driver/UniXNUDxe/UniXNUDxe.inf
+  UniXNUPkg/Application/UniXNU/UniXNU.inf
+  UniXNUPkg/Driver/AdvancedLogDxe/AdvancedLogDxe.inf
+  DarwinBootPkg/Driver/DarwinBoot.inf
+  # UniXNUPkg/Driver/FsProbe/FsProbe.inf   # diagnostic, halts on purpose
+  # MdeModulePkg/Universal/Disk/RamDiskDxe/RamDiskDxe.inf   # registers an ExitBootServices handler and is unused
+  kebabPkg/Driver/KebabRamDisk/KebabRamDisk.inf

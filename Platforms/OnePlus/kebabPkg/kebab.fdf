@@ -43,9 +43,13 @@ NumBlocks     = $(FD_BLOCKS)
 #
 ################################################################################
 
-0x00000000|$(FD_SIZE)
+0x00000000|0x00300000
 gArmTokenSpaceGuid.PcdFvBaseAddress|gArmTokenSpaceGuid.PcdFvSize
 FV = FVMAIN_COMPACT
+
+0x00300000|0x4300000
+FILE = kebab-payload-mbr.img
+
 
 ################################################################################
 #
@@ -80,7 +84,11 @@ READ_LOCK_CAP      = TRUE
 READ_LOCK_STATUS   = TRUE
 
   !include Include/APRIORI.inc
-  !include Include/DXE.inc
+  INF SiliciumPkg/Drivers/KebabFwLogDxe/KebabFwLogDxe.inf
+INF SiliciumPkg/Drivers/KebabRpmhProbeDxe/KebabRpmhProbeDxe.inf
+INF SiliciumPkg/Drivers/KebabUfsClockDxe/KebabUfsClockDxe.inf
+
+!include Include/DXE.inc
   !include Include/RAW.inc
 
   # RAM Manager
@@ -101,6 +109,17 @@ READ_LOCK_STATUS   = TRUE
   #  SECTION RAW = kebabPkg/FdtBlob/sm8250-oneplus-kebab.dtb
   #  SECTION UI = "DeviceTreeBlob"
   #}
+
+  #
+  # UniXNU boot manager
+  #
+  INF UniXNUPkg/Driver/UniXNUDxe/UniXNUDxe.inf
+  INF DarwinBootPkg/Driver/DarwinBoot.inf
+  INF UniXNUPkg/Driver/AdvancedLogDxe/AdvancedLogDxe.inf
+  INF UniXNUPkg/Application/UniXNU/UniXNU.inf
+  # FsProbe disabled
+  # INF MdeModulePkg/Universal/Disk/RamDiskDxe/RamDiskDxe.inf
+  INF kebabPkg/Driver/KebabRamDisk/KebabRamDisk.inf
 
   !include QcomPkg/Extra.fdf.inc
 
@@ -123,6 +142,10 @@ READ_LOCK_CAP      = TRUE
 READ_LOCK_STATUS   = TRUE
 
   INF SiliciumPkg/Sec/Sec.inf
+
+  # Payload FAT image, split because an FFS file is limited to 0xFFFFFF bytes.
+  # Payload FAT image, uncompressed so the RAM disk can point at it directly.
+
 
   FILE FV_IMAGE = 9E21FD93-9C72-4c15-8C4B-E77F1DB2D792 {
     SECTION GUIDED EE4E5898-3914-4259-9D6E-DC7BD79403CF PROCESSING_REQUIRED = TRUE {

@@ -1,0 +1,28 @@
+## @file
+#  Reads the kernel checkpoint flags left in RAM by the probe stubs and prints
+#  them to the firmware log, which Kebab renders on the panel.
+##
+[Defines]
+  INF_VERSION    = 0x00010005
+  BASE_NAME      = KebabBootLog
+  FILE_GUID      = 7D1E2A44-9C33-4F0B-B6A1-5E8C2D4F6A71
+  MODULE_TYPE    = DXE_DRIVER
+  VERSION_STRING = 1.0
+  ENTRY_POINT    = KebabBootLogEntry
+
+[Sources]
+  KebabBootLog.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+
+[LibraryClasses]
+  UefiDriverEntryPoint
+  UefiBootServicesTableLib
+  BaseLib
+  BaseMemoryLib
+  CacheMaintenanceLib
+  DebugLib
+
+[Depex]
+  TRUE
