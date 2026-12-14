@@ -1,0 +1,139 @@
+diff --git a/MdeModulePkg/Core/Dxe/DxeMain/DxeMain.c b/MdeModulePkg/Core/Dxe/DxeMain/DxeMain.c
+index 3c20568..cbadae3 100644
+--- a/MdeModulePkg/Core/Dxe/DxeMain/DxeMain.c
++++ b/MdeModulePkg/Core/Dxe/DxeMain/DxeMain.c
+@@ -773,6 +773,24 @@ CalculateEfiHdrCrc (
+   @retval EFI_INVALID_PARAMETER  MapKey is incorrect.
+ 
+ **/
++STATIC
++VOID
++DxeEbsMark (
++  IN UINT32  Colour,
++  IN UINTN   Index
++  )
++{
++  volatile UINT32  *Fb = (volatile UINT32 *)(UINTN)0x9C000000ULL;
++  UINTN            Row;
++  UINTN            Col;
++
++  for (Row = 160; Row < 280; Row++) {
++    for (Col = 100 + (Index * 120); Col < 200 + (Index * 120); Col++) {
++      Fb[(Row * 1080) + Col] = Colour;
++    }
++  }
++}
++
+ EFI_STATUS
+ EFIAPI
+ CoreExitBootServices (
+@@ -814,6 +832,7 @@ CoreExitBootServices (
+   // Notify other drivers that we are exiting boot services.
+   //
+   CoreNotifySignalList (&gEfiEventExitBootServicesGuid);
++  DxeEbsMark (0x0000FF00, 0);   // green: EBS callbacks done
+ 
+   //
+   // Report that ExitBootServices() has been called
+@@ -824,16 +843,19 @@ CoreExitBootServices (
+     );
+ 
+   MemoryProtectionExitBootServicesCallback ();
++  DxeEbsMark (0x000000FF, 1);   // blue: memory protection torn down
+ 
+   //
+   // Disable interrupt of Debug timer.
+   //
+   SaveAndSetDebugTimerInterrupt (FALSE);
++  DxeEbsMark (0x00FF00FF, 2);   // magenta: debug timer off
+ 
+   //
+   // Disable CPU Interrupts
+   //
+   gCpu->DisableInterrupt (gCpu);
++  DxeEbsMark (0x00FFFFFF, 3);   // white: cpu interrupts off
+ 
+   //
+   // Clear the non-runtime values of the EFI System Table
+diff --git a/MdeModulePkg/Core/Dxe/Event/Event.c b/MdeModulePkg/Core/Dxe/Event/Event.c
+index c2d6c30..d105fcf 100644
+--- a/MdeModulePkg/Core/Dxe/Event/Event.c
++++ b/MdeModulePkg/Core/Dxe/Event/Event.c
+@@ -11,6 +11,9 @@ SPDX-License-Identifier: BSD-2-Clause-Patent
+ #include "DxeMain.h"
+ #include "Event.h"
+ 
++#define SKIP_INDEX 0xFFFF
++#define SKIP_ALL     1
++
+ ///
+ /// gEfiCurrentTpl - Current Task priority level
+ ///
+@@ -250,14 +253,20 @@ CoreNotifySignalList (
+   LIST_ENTRY  *Link;
+   LIST_ENTRY  *Head;
+   IEVENT      *Event;
++  UINTN       Index;
+ 
+   CoreAcquireEventLock ();
+ 
+   Head = &gEventSignalQueue;
++  Index = 0;
+   for (Link = Head->ForwardLink; Link != Head; Link = Link->ForwardLink) {
+     Event = CR (Link, IEVENT, SignalLink, EVENT_SIGNATURE);
+     if (CompareGuid (&Event->EventGroup, EventGroup)) {
++      DEBUG ((DEBUG_ERROR, "NOTIFY %lx type %x\n", (UINT64)(UINTN)Event->NotifyFunction, Event->Type));
++      if (!SKIP_ALL && (Index != SKIP_INDEX)) {
+       CoreNotifyEvent (Event);
++      }
++      Index++;
+     }
+   }
+ 
+@@ -494,13 +503,15 @@ CoreCreateEventInternal (
+     InsertTailList (&gRuntime->EventHead, &IEvent->RuntimeData.Link);
+   }
+ 
+-  if ((Type & EVT_NOTIFY_SIGNAL) != 0) {
++  if (((Type & EVT_NOTIFY_SIGNAL) != 0) &&
++      ((IEvent->ExFlag & EVT_EXFLAG_EVENT_GROUP) != 0))
++  {
+     if (!IsZeroGuid (&IEvent->EventGroup) && !CompareGuid (&IEvent->EventGroup, &gIdleLoopEventGuid)) {
+       DEBUG ((DEBUG_EVENT, "Register Event Group Notify: %g (%p)\n", &IEvent->EventGroup, IEvent->NotifyFunction));
+     }
+ 
+     //
+-    // The Event's NotifyFunction must be queued whenever the event is signaled
++    // Group members need to be visited when a group is signaled.
+     //
+     CoreAcquireEventLock ();
+ 
+diff --git a/MdeModulePkg/Universal/CapsuleRuntimeDxe/CapsuleService.c b/MdeModulePkg/Universal/CapsuleRuntimeDxe/CapsuleService.c
+index 7b81839..9744aa9 100644
+--- a/MdeModulePkg/Universal/CapsuleRuntimeDxe/CapsuleService.c
++++ b/MdeModulePkg/Universal/CapsuleRuntimeDxe/CapsuleService.c
+@@ -412,6 +412,11 @@ LockCapsuleInterface (
+   IN      VOID       *Context
+   )
+ {
++
++  //
++  // kebab: this handler hangs
++  //
++  return;
+   mAfterLocked = TRUE;
+   SECURITY_LOCK_REPORT_EVENT ("Lock Capsule Interface", SOFTWARE_LOCK);
+   DEBUG ((DEBUG_INFO, "Capsule Interface Locked!!\nMU_CHANGE 161994\n"));
+diff --git a/MdeModulePkg/Universal/Disk/RamDiskDxe/RamDiskDxe.inf b/MdeModulePkg/Universal/Disk/RamDiskDxe/RamDiskDxe.inf
+index 83e3947..7988566 100644
+--- a/MdeModulePkg/Universal/Disk/RamDiskDxe/RamDiskDxe.inf
++++ b/MdeModulePkg/Universal/Disk/RamDiskDxe/RamDiskDxe.inf
+@@ -27,7 +27,7 @@
+   RamDiskHii.vfr
+   RamDiskHiiStrings.uni
+   RamDiskNVData.h
+-  RamDisk.asl
++  # RamDisk.asl   # iasl is not available in this environment
+ 
+ [Packages]
+   MdePkg/MdePkg.dec

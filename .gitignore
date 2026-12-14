@@ -9,3 +9,5 @@ BootShim.elf
 
 Mu-*.*
 *:Zone.Identifier
+
+kebab-payload-mbr.img
