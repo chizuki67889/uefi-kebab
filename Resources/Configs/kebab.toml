@@ -7,9 +7,12 @@ requires_kernel_header = true
 #
 # UEFI FD Configs
 #
+# The FD is the 3 MiB FVMAIN only; the payload travels as the boot image's
+# Android ramdisk and UniXNURamDiskDxe publishes it. The MemoryMapLib "UEFI FD"
+# entry already reserves exactly 0x9FC00000 + 0x300000.
 [uefi_fd]
 base = 0x9FC00000
-size = 0x4600000
+size = 0x300000
 
 #
 # Android Boot Image Kernel Configs

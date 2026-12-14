@@ -13,7 +13,7 @@ Source only. The kebab commit touches 22 files and every one is `.c`, `.h`,
 
 | Path | Purpose |
 | --- | --- |
-| `Platforms/OnePlus/kebabPkg/` | board platform package: DSC, FDF, APRIORI/DXE includes, memory and configuration maps, `KebabBootLog`, `KebabRamDisk` |
+| `Platforms/OnePlus/kebabPkg/` | board platform package: DSC, FDF, APRIORI/DXE includes, memory and configuration maps, `KebabBootLog` |
 | `Silicon/Silicium/SiliciumPkg/Drivers/KebabUfsClockDxe/` | UFS GDSC, branch clocks, RCG roots, SMMU stream re-open, vendor QMP v4 PHY bring-up |
 | `Silicon/Silicium/SiliciumPkg/Drivers/KebabFwLogDxe/`, `Include/KebabFwLog.h` | firmware log ring |
 | `Silicon/Silicium/SiliciumPkg/Drivers/KebabRpmhProbeDxe/` | RPMh protocol probe |

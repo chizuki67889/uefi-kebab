@@ -16,6 +16,7 @@ Read the following before editing:
 | Drivers | `Silicon/Silicium/SiliciumPkg/Drivers/Kebab*`, `Platforms/OnePlus/kebabPkg/Driver/` |
 | Device tree | `Resources/Configs/kebab.toml` (FD geometry), the device repository's `dts/kebab.dts` |
 | Provenance | `NOTICE.md` |
+| Boot handoff | `Silicon/Silicium/SiliciumPkg/Sec/` (the SEC publishes the entry-argument HOB that carries the firmware FDT address to `UniXNURamDiskDxe`) |
 
 ## Build
 
@@ -26,12 +27,14 @@ The firmware is built from the device repository, which passes this checkout as
 UNIXNU_UNIQUE_CHIP_ID=<8 hex digits> scripts/package.sh --os 17 --uefi ../uefi-kebab
 ```
 
-A standalone firmware build needs the payload region first: `kebab.fdf` maps a raw
-region at `0x00300000` to `FILE = kebab-payload-mbr.img` relative to this
-workspace, and the device repository's `scripts/kebab-firmware-preflight.py`
-creates that file from the payload build output (wrapped in MBR by
-`scripts/pack-payload-mbr.py`). Without it the build stops with
-`error 000E: File/directory not found in workspace`. The file is ignored by git.
+The FD is the 3 MiB FVMAIN only (`Resources/Configs/kebab.toml` `[uefi_fd]`,
+matching the `UEFI FD` entry of `MemoryMapLib`). The payload FAT image travels as
+the boot image's Android ramdisk; `UniXNURamDiskDxe` publishes it from the
+`/chosen/linux,initrd-start` range the bootloader writes into the firmware FDT.
+The SEC builds the entry-argument HOB (`DAEE82E6-8090-4E72-BFB9-78C13CD4E359`)
+that carries that FDT address; without it the driver reports `no entry argument
+HOB` and the menu has no entries. The device preflight only applies the
+DarwinBoot patch now.
 
 The FD base and size come from `Resources/Configs/kebab.toml` (`[uefi_fd]`): the
 pipeline reads them there and passes `FD_BASE`/`FD_SIZE`/`FD_BLOCKS` to the EDK II
@@ -47,8 +50,7 @@ checkout before the build and reverts it afterwards.
 | --- | --- |
 | `Platforms/OnePlus/kebabPkg/` | DSC, FDF, APRIORI/DXE includes, memory and configuration maps |
 | `Platforms/OnePlus/kebabPkg/Driver/KebabBootLog/` | 32-byte boot checkpoint ring the kernel reads |
-| `Platforms/OnePlus/kebabPkg/Driver/KebabRamDisk/` | publishes the payload region embedded in the FD as a BlockIo disk |
-| `UniXNUPkg/Driver/UniXNURamDiskDxe` (upstream) | required-integration initrd path: publishes the boot image ramdisk through the FDT handoff |
+| `UniXNUPkg/Driver/UniXNURamDiskDxe` (upstream) | publishes the boot image's payload ramdisk through the FDT handoff; the payload is no longer embedded in the FD |
 | `Silicon/Silicium/SiliciumPkg/Drivers/KebabUfsClockDxe/` | UFS GDSC, branch clocks, RCG roots, SMMU stream re-open, vendor QMP v4 PHY bring-up |
 | `Silicon/Silicium/SiliciumPkg/Drivers/KebabFwLogDxe/`, `Include/KebabFwLog.h` | firmware log ring |
 | `Silicon/Silicium/SiliciumPkg/Drivers/KebabRpmhProbeDxe/` | RPMh protocol probe |

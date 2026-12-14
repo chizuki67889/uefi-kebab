@@ -47,9 +47,6 @@ NumBlocks     = $(FD_BLOCKS)
 gArmTokenSpaceGuid.PcdFvBaseAddress|gArmTokenSpaceGuid.PcdFvSize
 FV = FVMAIN_COMPACT
 
-0x00300000|0x4300000
-FILE = kebab-payload-mbr.img
-
 
 ################################################################################
 #
@@ -117,11 +114,11 @@ INF SiliciumPkg/Drivers/KebabUfsClockDxe/KebabUfsClockDxe.inf
   INF DarwinBootPkg/Driver/DarwinBoot.inf
   INF UniXNUPkg/Driver/AdvancedLogDxe/AdvancedLogDxe.inf
   INF UniXNUPkg/Application/UniXNU/UniXNU.inf
-  # Standard initrd path (UniXNU required integration)
+  # Standard initrd path (UniXNU required integration): publishes the payload the
+  # boot image carries as its Android ramdisk, through the FDT handoff.
   INF UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe.inf
   # FsProbe disabled
   # INF MdeModulePkg/Universal/Disk/RamDiskDxe/RamDiskDxe.inf
-  INF kebabPkg/Driver/KebabRamDisk/KebabRamDisk.inf
 
   !include QcomPkg/Extra.fdf.inc
 

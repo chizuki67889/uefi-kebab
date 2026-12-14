@@ -113,5 +113,3 @@
   UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe.inf
   # UniXNUPkg/Driver/FsProbe/FsProbe.inf   # diagnostic, halts on purpose
   # MdeModulePkg/Universal/Disk/RamDiskDxe/RamDiskDxe.inf   # registers an ExitBootServices handler and is unused
-  # kebab path used on hardware so far: publishes the payload region embedded in the FD
-  kebabPkg/Driver/KebabRamDisk/KebabRamDisk.inf
