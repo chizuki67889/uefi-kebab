@@ -33,6 +33,10 @@ creates that file from the payload build output (wrapped in MBR by
 `scripts/pack-payload-mbr.py`). Without it the build stops with
 `error 000E: File/directory not found in workspace`. The file is ignored by git.
 
+The FD base and size come from `Resources/Configs/kebab.toml` (`[uefi_fd]`): the
+pipeline reads them there and passes `FD_BASE`/`FD_SIZE`/`FD_BLOCKS` to the EDK II
+build, so the device repository only names the DSC and the FD output path.
+
 `board.toml` `[firmware] patches` applies
 `Resources/MuPatches/mu-basecore-kebab.patch` to the `edk2` (Mu_Basecore)
 checkout before the build and reverts it afterwards.
