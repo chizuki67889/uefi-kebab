@@ -47,7 +47,8 @@ checkout before the build and reverts it afterwards.
 | --- | --- |
 | `Platforms/OnePlus/kebabPkg/` | DSC, FDF, APRIORI/DXE includes, memory and configuration maps |
 | `Platforms/OnePlus/kebabPkg/Driver/KebabBootLog/` | 32-byte boot checkpoint ring the kernel reads |
-| `Platforms/OnePlus/kebabPkg/Driver/KebabRamDisk/` | publishes the payload region as a BlockIo disk |
+| `Platforms/OnePlus/kebabPkg/Driver/KebabRamDisk/` | publishes the payload region embedded in the FD as a BlockIo disk |
+| `UniXNUPkg/Driver/UniXNURamDiskDxe` (upstream) | required-integration initrd path: publishes the boot image ramdisk through the FDT handoff |
 | `Silicon/Silicium/SiliciumPkg/Drivers/KebabUfsClockDxe/` | UFS GDSC, branch clocks, RCG roots, SMMU stream re-open, vendor QMP v4 PHY bring-up |
 | `Silicon/Silicium/SiliciumPkg/Drivers/KebabFwLogDxe/`, `Include/KebabFwLog.h` | firmware log ring |
 | `Silicon/Silicium/SiliciumPkg/Drivers/KebabRpmhProbeDxe/` | RPMh protocol probe |

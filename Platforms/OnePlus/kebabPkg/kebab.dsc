@@ -108,6 +108,10 @@
   UniXNUPkg/Application/UniXNU/UniXNU.inf
   UniXNUPkg/Driver/AdvancedLogDxe/AdvancedLogDxe.inf
   DarwinBootPkg/Driver/DarwinBoot.inf
+  # Standard initrd path (UniXNU required integration): publishes the payload the
+  # boot image carries as its Android ramdisk, through the Mu-Silicium FDT handoff.
+  UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe.inf
   # UniXNUPkg/Driver/FsProbe/FsProbe.inf   # diagnostic, halts on purpose
   # MdeModulePkg/Universal/Disk/RamDiskDxe/RamDiskDxe.inf   # registers an ExitBootServices handler and is unused
+  # kebab path used on hardware so far: publishes the payload region embedded in the FD
   kebabPkg/Driver/KebabRamDisk/KebabRamDisk.inf

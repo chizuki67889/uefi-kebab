@@ -9,6 +9,7 @@ What this fork adds to Mu-Silicium for kebab:
 | Component | Purpose |
 | --- | --- |
 | `Driver/KebabBootLog` | 32-byte boot checkpoint ring the kernel reads |
+| `UniXNUPkg/Driver/UniXNURamDiskDxe` | upstream UniXNU driver, included per the required integration: publishes the boot image's Android ramdisk through the Mu-Silicium FDT initrd handoff |
 | `Driver/KebabRamDisk` | exposes the payload FAT image as a RAM disk |
 | `SiliciumPkg/Drivers/KebabFwLogDxe` | firmware log ring, printed by XNU |
 | `SiliciumPkg/Drivers/KebabRpmhProbeDxe` | locates the RPMh protocol and prints its vtable |

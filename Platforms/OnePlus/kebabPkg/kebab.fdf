@@ -117,6 +117,8 @@ INF SiliciumPkg/Drivers/KebabUfsClockDxe/KebabUfsClockDxe.inf
   INF DarwinBootPkg/Driver/DarwinBoot.inf
   INF UniXNUPkg/Driver/AdvancedLogDxe/AdvancedLogDxe.inf
   INF UniXNUPkg/Application/UniXNU/UniXNU.inf
+  # Standard initrd path (UniXNU required integration)
+  INF UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe.inf
   # FsProbe disabled
   # INF MdeModulePkg/Universal/Disk/RamDiskDxe/RamDiskDxe.inf
   INF kebabPkg/Driver/KebabRamDisk/KebabRamDisk.inf
