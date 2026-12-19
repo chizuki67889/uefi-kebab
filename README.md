@@ -1,7 +1,7 @@
 > **OnePlus 8T (kebab) firmware fork.** This tree is a fork of
 > Project-Silicium/Mu-Silicium for the OnePlus 8T (kebab, SM8250). The kebab
 > platform package lives under `Platforms/OnePlus/kebabPkg/`, its firmware drivers
-> under `Silicon/Silicium/SiliciumPkg/Drivers/Kebab*`, and the device repository
+> under `Silicon/Silicium/SiliciumPkg/Drivers/Kebab*` and `QcomUfsDxe`, and the device repository
 > is [UniXNU-kebab](https://github.com/chizuki67889/UniXNU-kebab). What the fork
 > adds and what it inherits is in [NOTICE.md](NOTICE.md); the build inputs and the
 > payload-region preflight are described in `AGENTS.md`.

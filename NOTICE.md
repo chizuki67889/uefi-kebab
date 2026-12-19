@@ -8,18 +8,22 @@ redistribution of vendor firmware.
 
 ## What this fork adds
 
-Source only. The kebab commit touches 22 files and every one is `.c`, `.h`,
-`.inf`, `.dec`, `.dsc`, `.fdf`, `.inc`, `.toml`, `.S` or `.md`:
+Source only. The kebab changes add or modify only source and build-description
+files (`.c`, `.h`, `.inf`, `.dec`, `.dsc`, `.fdf`, `.inc`, `.toml`, `.S`, `.md`):
 
 | Path | Purpose |
 | --- | --- |
 | `Platforms/OnePlus/kebabPkg/` | board platform package: DSC, FDF, APRIORI/DXE includes, memory and configuration maps, `KebabBootLog` |
 | `Silicon/Silicium/SiliciumPkg/Drivers/KebabUfsClockDxe/` | UFS GDSC, branch clocks, RCG roots, SMMU stream re-open, vendor QMP v4 PHY bring-up |
+| `Silicon/Silicium/SiliciumPkg/Drivers/QcomUfsDxe/` | UFS host adapter for the EDK2 UFS stack, adapted from [GFander/kebab-UEFI](https://github.com/GFander/kebab-UEFI) (BSD-2-Clause-Patent) |
 | `Silicon/Silicium/SiliciumPkg/Drivers/KebabFwLogDxe/`, `Include/KebabFwLog.h` | firmware log ring |
 | `Silicon/Silicium/SiliciumPkg/Drivers/KebabRpmhProbeDxe/` | RPMh protocol probe |
 | `Silicon/Silicium/SiliciumPkg/Library/FrameBufferSerialPortLib/` | form-feed and newline fixes for the frame-buffer console |
 
-No binary, blob or firmware image is added by the fork.
+No binary, blob or firmware image is added by the fork. The kebab platform
+disables the vendor `Binaries/kebab/QcomPkg/Drivers/UFSDxe` and uses the EDK2
+`UfsPassThruDxe`, `ScsiBusDxe` and `ScsiDiskDxe` components from Mu_Basecore plus
+`QcomUfsDxe` instead.
 
 ## What it inherits from upstream
 

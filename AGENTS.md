@@ -13,7 +13,7 @@ Read the following before editing:
 | --- | --- |
 | Every change | [UEFI firmware](https://unixnu.com/porting/uefi-firmware), [packaging](https://unixnu.com/porting/packaging) |
 | Platform package | `Platforms/OnePlus/kebabPkg/README.md`, `kebab.dsc`, `kebab.fdf` |
-| Drivers | `Silicon/Silicium/SiliciumPkg/Drivers/Kebab*`, `Platforms/OnePlus/kebabPkg/Driver/` |
+| Drivers | `Silicon/Silicium/SiliciumPkg/Drivers/Kebab*`, `Silicon/Silicium/SiliciumPkg/Drivers/QcomUfsDxe/`, `Platforms/OnePlus/kebabPkg/Driver/` |
 | Device tree | `Resources/Configs/kebab.toml` (FD geometry), the device repository's `dts/kebab.dts` |
 | Provenance | `NOTICE.md` |
 | Boot handoff | `Silicon/Silicium/SiliciumPkg/Sec/` (the SEC publishes the entry-argument HOB that carries the firmware FDT address to `UniXNURamDiskDxe`) |
@@ -52,6 +52,7 @@ checkout before the build and reverts it afterwards.
 | `Platforms/OnePlus/kebabPkg/Driver/KebabBootLog/` | 32-byte boot checkpoint ring the kernel reads |
 | `UniXNUPkg/Driver/UniXNURamDiskDxe` (upstream) | publishes the boot image's payload ramdisk through the FDT handoff; the payload is no longer embedded in the FD |
 | `Silicon/Silicium/SiliciumPkg/Drivers/KebabUfsClockDxe/` | UFS GDSC, branch clocks, RCG roots, SMMU stream re-open, vendor QMP v4 PHY bring-up |
+| `Silicon/Silicium/SiliciumPkg/Drivers/QcomUfsDxe/` | UFS host adapter for the EDK2 UFS stack (from GFander/kebab-UEFI) |
 | `Silicon/Silicium/SiliciumPkg/Drivers/KebabFwLogDxe/`, `Include/KebabFwLog.h` | firmware log ring |
 | `Silicon/Silicium/SiliciumPkg/Drivers/KebabRpmhProbeDxe/` | RPMh protocol probe |
 | `Resources/MuPatches/` | patches for the edk2 (Mu_Basecore) checkout |
@@ -61,6 +62,11 @@ boot: XNU cannot do that work itself (a store to `REG_UFS_CFG1` never retires,
 `phy+0x0d80` cannot be read, UIC DME commands wedge the controller). The
 provenance of the fork, including the vendor binaries it inherits from upstream,
 is in `NOTICE.md`.
+
+The platform builds EDK2 `UfsPassThruDxe`/`ScsiBusDxe`/`ScsiDiskDxe` with
+`QcomUfsDxe` in place of the vendor `Binaries/kebab/QcomPkg/Drivers/UFSDxe`,
+which fails at entry. The stack boots the menu; whether it binds/reads UFS is
+not yet confirmed, and it has not unblocked XNU's first doorbell (2026-12-19).
 
 `DeviceBuild.py` is upstream's Python build helper and is not used by the device
 pipeline; the packaging script drives EDK II directly.

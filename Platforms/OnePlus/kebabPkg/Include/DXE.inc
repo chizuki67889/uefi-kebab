@@ -56,7 +56,7 @@
   INF Binaries/kebab/QcomPkg/Drivers/SPIDxe/SPIDxe.inf
   INF Binaries/kebab/QcomPkg/Drivers/SPMIDxe/SPMIDxe.inf
   INF Binaries/kebab/QcomPkg/Drivers/SdccDxe/SdccDxe.inf
-  INF Binaries/kebab/QcomPkg/Drivers/UFSDxe/UFSDxe.inf   # KEBAB: re-enabled to take UFS over in firmware
+  # KEBAB: vendor UFSDxe fails at entry; replaced by QcomUfsDxe + EDK2 UFS stack
   INF Binaries/kebab/QcomPkg/Drivers/TLMMDxe/TLMMDxe.inf
   INF Binaries/kebab/QcomPkg/Drivers/FeatureEnablerDxe/FeatureEnablerDxe.inf
 

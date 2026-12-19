@@ -13,12 +13,22 @@ What this fork adds to Mu-Silicium for kebab:
 | `SiliciumPkg/Drivers/KebabFwLogDxe` | firmware log ring, printed by XNU |
 | `SiliciumPkg/Drivers/KebabRpmhProbeDxe` | locates the RPMh protocol and prints its vtable |
 | `SiliciumPkg/Drivers/KebabUfsClockDxe` | UFS GDSC, branch clocks, RCG roots, SMMU stream re-open, and the vendor QMP v4 PHY bring-up |
+| `SiliciumPkg/Drivers/QcomUfsDxe` | UFS host adapter for the EDK2 `UfsPassThruDxe`/`ScsiBusDxe`/`ScsiDiskDxe` stack, adapted from [GFander/kebab-UEFI](https://github.com/GFander/kebab-UEFI) under BSD-2-Clause-Patent |
 
 `KebabUfsClockDxe` exists because XNU cannot do that work itself: a store to
 `REG_UFS_CFG1` never retires once the QSERDES PLL is reset, `phy+0x0d80` cannot
 be read, and UIC DME commands wedge the controller. Running
 `ufs_qcom_power_up_sequence()` here is what brought the link up on 2026-12-13;
 `pcs raw 1 ready 1 at 0 ms` in the log is that result.
+
+The kebab platform also builds the EDK2 UFS stack (`UfsPassThruDxe`,
+`ScsiBusDxe`, `ScsiDiskDxe`) around `QcomUfsDxe`, and disables the vendor
+`Binaries/kebab/QcomPkg/Drivers/UFSDxe` because it fails in its entry point.
+`QcomUfsDxe` currently keeps `SkipHceReenable=TRUE` and sets
+`SkipLinkStartup=FALSE` so EDK2 performs `DME_LINKSTARTUP`; it carries
+`[KUFSUFS]` debug output while the stack is being debugged. The menu still
+boots with this stack, but its own success (a bound UFS block device) is not yet
+confirmed, and it has not unblocked XNU's first UTRL doorbell (2026-12-19).
 
 The FD is the 3 MiB FVMAIN only. The payload FAT image travels in the boot image
 as its Android ramdisk; `UniXNURamDiskDxe` finds it through the
