@@ -1,3 +1,126 @@
+diff --git a/MdeModulePkg/Bus/Ufs/UfsPassThruDxe/UfsPassThru.c b/MdeModulePkg/Bus/Ufs/UfsPassThruDxe/UfsPassThru.c
+index 14fc5e6..f5c02de 100644
+--- a/MdeModulePkg/Bus/Ufs/UfsPassThruDxe/UfsPassThru.c
++++ b/MdeModulePkg/Bus/Ufs/UfsPassThruDxe/UfsPassThru.c
+@@ -915,6 +915,7 @@ UfsPassThruDriverBindingStart (
+     DEBUG ((DEBUG_ERROR, "Ufs Host Controller Initialization Error, Status = %r\n", Status));
+     goto Error;
+   }
++  DEBUG ((DEBUG_ERROR, "[KUFSOK] controller init ok\n"));
+ 
+   //
+   // UFS 2.0 spec Section 13.1.3.3:
+@@ -926,12 +927,15 @@ UfsPassThruDriverBindingStart (
+     DEBUG ((DEBUG_ERROR, "Ufs Sending NOP IN command Error, Status = %r\n", Status));
+     goto Error;
+   }
++  DEBUG ((DEBUG_ERROR, "[KUFSOK] NOP IN ok\n"));
+ 
+   Status = UfsFinishDeviceInitialization (Private);
+   if (EFI_ERROR (Status)) {
++    DEBUG ((DEBUG_ERROR, "[KUFSERR] finish device init failed, Status = %r\n", Status));
+     DEBUG ((DEBUG_ERROR, "Device failed to finish initialization, Status = %r\n", Status));
+     goto Error;
+   }
++  DEBUG ((DEBUG_ERROR, "[KUFSOK] device init ok\n"));
+ 
+   if ((mUfsHcPlatform != NULL) &&
+       ((mUfsHcPlatform->RefClkFreq == EdkiiUfsCardRefClkFreq19p2Mhz) ||
+@@ -1003,6 +1007,7 @@ UfsPassThruDriverBindingStart (
+ 
+     if (UnitDescriptor.LunEn == 0x1) {
+       DEBUG ((DEBUG_INFO, "UFS LUN %X is enabled\n", Index));
++      DEBUG ((DEBUG_ERROR, "[KUFSOK] UFS LUN %X enabled\n", Index));
+       Private->Luns.BitMask |= (BIT0 << Index);
+     }
+   }
+@@ -1021,6 +1026,8 @@ UfsPassThruDriverBindingStart (
+     }
+   }
+ 
++  DEBUG ((DEBUG_ERROR, "[KUFSOK] descriptor scan done, LUN mask 0x%x\n", Private->Luns.BitMask));
++
+   //
+   // Start the asynchronous interrupt monitor
+   //
+@@ -1055,6 +1062,7 @@ UfsPassThruDriverBindingStart (
+                   );
+   // MU_CHANGE [END]
+   ASSERT_EFI_ERROR (Status);
++  DEBUG ((DEBUG_ERROR, "[KUFSOK] ExtScsiPassThru installed\n"));
+ 
+   return EFI_SUCCESS;
+ 
+diff --git a/MdeModulePkg/Bus/Ufs/UfsPassThruDxe/UfsPassThruHci.c b/MdeModulePkg/Bus/Ufs/UfsPassThruDxe/UfsPassThruHci.c
+index c1b71ff..38bd66a 100644
+--- a/MdeModulePkg/Bus/Ufs/UfsPassThruDxe/UfsPassThruHci.c
++++ b/MdeModulePkg/Bus/Ufs/UfsPassThruDxe/UfsPassThruHci.c
+@@ -1709,6 +1709,7 @@ UfsExecUicCommands (
+   //
+   Status = UfsWaitMemSet (Private, UFS_HC_STATUS_OFFSET, UFS_HC_HCS_UCRDY, UFS_HC_HCS_UCRDY, UFS_TIMEOUT);
+   if (EFI_ERROR (Status)) {
++    DEBUG ((DEBUG_ERROR, "[KUFSERR] UIC opcode 0x%x UCRDY wait failed: %r\n", UicCommand->Opcode, Status));
+     return Status;
+   }
+ 
+@@ -1723,6 +1724,7 @@ UfsExecUicCommands (
+   //
+   Status = UfsWaitMemSet (Private, UFS_HC_IS_OFFSET, UFS_HC_IS_UCCS, UFS_HC_IS_UCCS, UFS_TIMEOUT);
+   if (EFI_ERROR (Status)) {
++    DEBUG ((DEBUG_ERROR, "[KUFSERR] UIC opcode 0x%x UCCS wait failed: %r\n", UicCommand->Opcode, Status));
+     return Status;
+   }
+ 
+@@ -1738,6 +1740,8 @@ UfsExecUicCommands (
+     }
+ 
+     if ((UicCommand->Arg2 & 0xFF) != 0) {
++      DEBUG ((DEBUG_ERROR, "[KUFSERR] UIC opcode 0x%x result 0x%x arg2 0x%x arg3 0x%x\n",
++        UicCommand->Opcode, (UINT32)(UicCommand->Arg2 & 0xFF), UicCommand->Arg2, UicCommand->Arg3));
+       DEBUG_CODE_BEGIN ();
+       DumpUicCmdExecResult ((UINT8)UicCommand->Opcode, (UINT8)(UicCommand->Arg2 & 0xFF));
+       DEBUG_CODE_END ();
+@@ -1942,6 +1946,7 @@ UfsDeviceDetection (
+   UINTN              Retry;
+   EFI_STATUS         Status;
+   UINT32             Data;
++  UINT32             IsData;
+   EDKII_UIC_COMMAND  LinkStartupCommand;
+ 
+   if ((mUfsHcPlatform != NULL) && (mUfsHcPlatform->Callback != NULL)) {
+@@ -1953,6 +1958,13 @@ UfsDeviceDetection (
+   }
+ 
+   if ((mUfsHcPlatform != NULL) && (mUfsHcPlatform->Version >= 3) && mUfsHcPlatform->SkipLinkStartup) {
++    Status = UfsMmioRead32 (Private, UFS_HC_STATUS_OFFSET, &Data);
++    if (!EFI_ERROR (Status)) {
++      IsData = 0;
++      UfsMmioRead32 (Private, UFS_HC_IS_OFFSET, &IsData);
++      DEBUG ((DEBUG_ERROR, "[KUFSOK] DeviceDetection skipped: HCS 0x%x IS 0x%x DP %u\n",
++        Data, IsData, (Data & UFS_HC_HCS_DP) != 0));
++    }
+     return EFI_SUCCESS;
+   }
+ 
+@@ -1967,6 +1979,7 @@ UfsDeviceDetection (
+     LinkStartupCommand.Arg3   = 0;
+     Status                    = UfsExecUicCommands (Private, &LinkStartupCommand);
+     if (EFI_ERROR (Status)) {
++      DEBUG ((DEBUG_ERROR, "[KUFSERR] DeviceDetection: linkstartup status %r\n", Status));
+       return EFI_DEVICE_ERROR;
+     }
+ 
+@@ -1974,6 +1987,10 @@ UfsDeviceDetection (
+     if (EFI_ERROR (Status)) {
+       return EFI_DEVICE_ERROR;
+     }
++    IsData = 0;
++    UfsMmioRead32 (Private, UFS_HC_IS_OFFSET, &IsData);
++    DEBUG ((DEBUG_ERROR, "[KUFSERR] DeviceDetection: HCS 0x%x IS 0x%x DP %u\n",
++      Data, IsData, (Data & UFS_HC_HCS_DP) != 0));
+ 
+     if ((Data & UFS_HC_HCS_DP) == 0) {
+       Status = UfsWaitMemSet (Private, UFS_HC_IS_OFFSET, UFS_HC_IS_ULSS, UFS_HC_IS_ULSS, UFS_TIMEOUT);
 diff --git a/MdeModulePkg/Core/Dxe/DxeMain/DxeMain.c b/MdeModulePkg/Core/Dxe/DxeMain/DxeMain.c
 index 3c20568..cbadae3 100644
 --- a/MdeModulePkg/Core/Dxe/DxeMain/DxeMain.c

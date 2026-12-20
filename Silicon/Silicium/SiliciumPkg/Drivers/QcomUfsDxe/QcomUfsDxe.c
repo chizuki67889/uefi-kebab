@@ -402,9 +402,10 @@ QcomUfsDxeEntry (
   mUfsHcPlatform.Callback        = QcomUfsPlatformCallback;
   mUfsHcPlatform.RefClkFreq      = EdkiiUfsCardRefClkFreq19p2Mhz;
   mUfsHcPlatform.SkipHceReenable = TRUE;
-  // Our KebabUfsClockDxe restarts the PHY but leaves the UniPro link to start;
-  // let EDK2's UfsPassThru issue DME_LINKSTARTUP and enumerate the device.
-  mUfsHcPlatform.SkipLinkStartup = FALSE;
+  // The link is already up: HCS reports DP after KebabUfsClockDxe, while
+  // DME_LINKSTARTUP completes with UCMDARG2 result 0x1 (FAILURE) on this
+  // controller.  Adopt the existing link instead of starting it again.
+  mUfsHcPlatform.SkipLinkStartup = TRUE;
 
   DEBUG ((DEBUG_ERROR, "[KUFSUFS] QcomUfsDxe install, skipHce=1 skipLink=0\n"));
   QcomUfsTrace (6);                                    // about to install

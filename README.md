@@ -4,7 +4,10 @@
 > under `Silicon/Silicium/SiliciumPkg/Drivers/Kebab*` and `QcomUfsDxe`, and the device repository
 > is [UniXNU-kebab](https://github.com/chizuki67889/UniXNU-kebab). What the fork
 > adds and what it inherits is in [NOTICE.md](NOTICE.md); the build inputs and the
-> payload-region preflight are described in `AGENTS.md`.
+> payload-region preflight are described in `AGENTS.md`. Current status: the
+> menu boots and the EDK2 UFS stack installs and binds, but on 2026-12-20 it has
+> not yet read UFS (adopting the existing link still drops the board to 900E in
+> the UEFI stage); see the device repository's `docs/bring-up.md`.
 
 # Project Silicium UEFI for ARM64-Based Devices
 

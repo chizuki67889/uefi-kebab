@@ -24,11 +24,16 @@ be read, and UIC DME commands wedge the controller. Running
 The kebab platform also builds the EDK2 UFS stack (`UfsPassThruDxe`,
 `ScsiBusDxe`, `ScsiDiskDxe`) around `QcomUfsDxe`, and disables the vendor
 `Binaries/kebab/QcomPkg/Drivers/UFSDxe` because it fails in its entry point.
-`QcomUfsDxe` currently keeps `SkipHceReenable=TRUE` and sets
-`SkipLinkStartup=FALSE` so EDK2 performs `DME_LINKSTARTUP`; it carries
-`[KUFSUFS]` debug output while the stack is being debugged. The menu still
-boots with this stack, but its own success (a bound UFS block device) is not yet
-confirmed, and it has not unblocked XNU's first UTRL doorbell (2026-12-19).
+`QcomUfsDxe` keeps `SkipHceReenable=TRUE` and, since 2026-12-20, sets
+`SkipLinkStartup=TRUE`: the firmware link is already up (HCS reports DP) and
+`DME_LINKSTARTUP` returns UIC result `0x1` (FAILURE), so the host adopts the
+existing link instead of starting it again. It carries `[KUFSUFS]`,
+`[KUFSERR]` and `[KUFSOK]` debug output while the stack is being debugged; the
+milestones (`controller init`, `NOP IN`, `device init`, LUN scan,
+`ExtScsiPassThru installed`) are in `Resources/MuPatches/mu-basecore-kebab.patch`.
+The menu still boots, but the UEFI stack has not read UFS yet: after adopting
+the link it drops to 900E in the UEFI stage (likely the first UTRL doorbell,
+2026-12-20), the same data-path wall the kernel sees.
 
 The FD is the 3 MiB FVMAIN only. The payload FAT image travels in the boot image
 as its Android ramdisk; `UniXNURamDiskDxe` finds it through the

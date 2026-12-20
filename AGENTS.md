@@ -65,8 +65,11 @@ is in `NOTICE.md`.
 
 The platform builds EDK2 `UfsPassThruDxe`/`ScsiBusDxe`/`ScsiDiskDxe` with
 `QcomUfsDxe` in place of the vendor `Binaries/kebab/QcomPkg/Drivers/UFSDxe`,
-which fails at entry. The stack boots the menu; whether it binds/reads UFS is
-not yet confirmed, and it has not unblocked XNU's first doorbell (2026-12-19).
+which fails at entry. The menu still boots. On 2026-12-20 the stack installed
+and bound, reached the PreLinkStartup callback, and `DME_LINKSTARTUP` returned
+UIC result `0x1` (FAILURE) while HCS already reported DP; a build that sets
+`SkipLinkStartup=TRUE` to adopt the existing link dropped to 900E during the
+UEFI stage, before reading any UFS descriptor. The stack has not read UFS yet.
 
 `DeviceBuild.py` is upstream's Python build helper and is not used by the device
 pipeline; the packaging script drives EDK II directly.
