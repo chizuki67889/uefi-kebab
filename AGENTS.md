@@ -51,25 +51,29 @@ checkout before the build and reverts it afterwards.
 | `Platforms/OnePlus/kebabPkg/` | DSC, FDF, APRIORI/DXE includes, memory and configuration maps |
 | `Platforms/OnePlus/kebabPkg/Driver/KebabBootLog/` | 32-byte boot checkpoint ring the kernel reads |
 | `UniXNUPkg/Driver/UniXNURamDiskDxe` (upstream) | publishes the boot image's payload ramdisk through the FDT handoff; the payload is no longer embedded in the FD |
-| `Silicon/Silicium/SiliciumPkg/Drivers/KebabUfsClockDxe/` | UFS GDSC, branch clocks, RCG roots, SMMU stream re-open, vendor QMP v4 PHY bring-up |
-| `Silicon/Silicium/SiliciumPkg/Drivers/QcomUfsDxe/` | UFS host adapter for the EDK2 UFS stack (from GFander/kebab-UEFI) |
+| `Silicon/Silicium/SiliciumPkg/Drivers/KebabUfsClockDxe/` | UFS GDSC, branch clocks, RCG roots, SMMU stream mapping through bypass context banks, vendor QMP v4 PHY bring-up |
+| `Silicon/Silicium/SiliciumPkg/Drivers/QcomUfsDxe/` | source-only UFS host adapter for the EDK2 UFS stack (from GFander/kebab-UEFI); not built since 2026-12-21 |
 | `Silicon/Silicium/SiliciumPkg/Drivers/KebabFwLogDxe/`, `Include/KebabFwLog.h` | firmware log ring |
 | `Silicon/Silicium/SiliciumPkg/Drivers/KebabRpmhProbeDxe/` | RPMh protocol probe |
 | `Resources/MuPatches/` | patches for the edk2 (Mu_Basecore) checkout |
 
-`KebabUfsClockDxe` runs its PHY bring-up and SMMU stream re-open on every
-boot: XNU cannot do that work itself (a store to `REG_UFS_CFG1` never retires,
-`phy+0x0d80` cannot be read, UIC DME commands wedge the controller). The
-provenance of the fork, including the vendor binaries it inherits from upstream,
-is in `NOTICE.md`.
+`KebabUfsClockDxe` runs its PHY bring-up every boot: XNU cannot do that work
+itself (a store to `REG_UFS_CFG1` never retires, `phy+0x0d80` cannot be read,
+UIC DME commands wedge the controller). It also maps the UFS streams through
+bypass context banks (`SCTLR=0`, `CBAR=0x10000`, `CBA2R=1`) rather than a
+`TYPE=BYPASS` S2CR entry. The provenance of the fork, including the vendor
+binaries it inherits from upstream, is in `NOTICE.md`.
 
-The platform builds EDK2 `UfsPassThruDxe`/`ScsiBusDxe`/`ScsiDiskDxe` with
-`QcomUfsDxe` in place of the vendor `Binaries/kebab/QcomPkg/Drivers/UFSDxe`,
-which fails at entry. The menu still boots. On 2026-12-20 the stack installed
-and bound, reached the PreLinkStartup callback, and `DME_LINKSTARTUP` returned
-UIC result `0x1` (FAILURE) while HCS already reported DP; a build that sets
-`SkipLinkStartup=TRUE` to adopt the existing link dropped to 900E during the
-UEFI stage, before reading any UFS descriptor. The stack has not read UFS yet.
+The kebab DSC/FDF no longer build the EDK2 UFS stack (`UfsPassThruDxe`,
+`ScsiBusDxe`, `ScsiDiskDxe`) or its `QcomUfsDxe` adapter; the adapter source
+remains for reference and is not in the FV. The vendor
+`Binaries/kebab/QcomPkg/Drivers/UFSDxe` stays disabled. On 2026-12-20 the
+open-source stack installed, bound through the PreLinkStartup callback, and
+failed because `DME_LINKSTARTUP` returned UIC result `0x1` (FAILURE) while HCS
+already reported DP; adopting the existing link dropped to 900E during the
+UEFI stage before reading any UFS descriptor. The kernel `kebab_ufs.c` driver
+now owns the controller; the measurements and the remaining data-path work are
+in the device repository's `docs/bring-up.md`.
 
 `DeviceBuild.py` is upstream's Python build helper and is not used by the device
 pipeline; the packaging script drives EDK II directly.

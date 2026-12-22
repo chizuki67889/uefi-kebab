@@ -27,6 +27,7 @@
 #include <Library/UefiBootServicesTableLib.h>
 #include <Library/DebugLib.h>
 #include <Library/IoLib.h>
+#include <Library/BaseLib.h>
 
 #define KEBAB_GCC_BASE        0x00100000ULL
 #define KEBAB_PHY_BASE        0x01D87000ULL
@@ -66,8 +67,12 @@
 /* apps-SMMU (sm8250: iommu@15000000), layout from QcomPkg ArmSmmuDetachLib. */
 #define KEBAB_SMMU_BASE        0x15000000ULL
 #define KEBAB_SMMU_ID0         0x020
+#define KEBAB_SMMU_ID1         0x024
+#define KEBAB_SMMU_ID2         0x028
 #define KEBAB_SMMU_SMR(n)      (0x800 + ((n) * 4))
 #define KEBAB_SMMU_S2CR(n)     (0xC00 + ((n) * 4))
+#define KEBAB_SMMU_CBAR(n)     (0x1000 + ((n) * 4))
+#define KEBAB_SMMU_CBA2R(n)    (0x1800 + ((n) * 4))
 #define KEBAB_SMMU_SMR_VALID   (1U << 31)
 #define KEBAB_SMMU_S2CR_BYPASS (1U << 16)
 #define KEBAB_SMMU_TLBIALLNSNH 0x070
@@ -109,6 +114,13 @@ STATIC CONST UINT32  KebabPhySecondLane[45][2] = {
 	{ 0xBA4, 0x3B }, { 0xBA8, 0xB1 }, { 0xBBC, 0x0C }, { 0xADC, 0x0F }, { 0xDE0, 0x02 }, 
 };
 
+/*
+ * Map the UFS stream through an unused context bank configured as a bypass
+ * (SCTLR=0, CBAR=0x10000, CBA2R=1) the way the SM8250/sheng UFS takeover does.
+ * The OnePlus 8 Pro port (drivers/Sm8250Ufs/SmmuTakeover.h) and the sheng UFS
+ * driver both use this; its SM8150 notes record that a TYPE=BYPASS S2CR is
+ * rejected by the firmware and reads back as TYPE=FAULT.
+ */
 STATIC
 VOID
 KebabSmmuOpenStream (
@@ -116,13 +128,30 @@ KebabSmmuOpenStream (
   )
 {
   UINT32  Index;
+  UINT32  J;
   UINT32  Num;
-  UINT32  S2cr;
-  UINT32  Slot;
+  UINT32  Banks;
+  UINT32  Pages;
+  UINT32  Id1;
+  UINT32  Id2;
+  UINT32  Bank = 0xFFFFFFFFU;
+  UINT32  Slot = 0xFFFFFFFFU;
   UINT32  Smr;
+  UINT32  S2cr;
 
-  Num  = MmioRead32 (KEBAB_SMMU_BASE + KEBAB_SMMU_ID0) & 0xFFU;
-  Slot = 0xFFFFFFFFU;
+  Num   = MmioRead32 (KEBAB_SMMU_BASE + KEBAB_SMMU_ID0) & 0xFFU;
+  Id1   = MmioRead32 (KEBAB_SMMU_BASE + KEBAB_SMMU_ID1);
+  Id2   = MmioRead32 (KEBAB_SMMU_BASE + KEBAB_SMMU_ID2);
+  Banks = Id1 & 0xFFU;
+  Pages = 1U << (((Id1 >> 28) & 7U) + 1U);
+  if (Num == 0 || Num > 128 || Banks < 2 || Banks > 128 || Pages > 128 ||
+      (Pages + Banks) * 4096U > 0xD0000U || (Id1 >> 31) != 0 ||
+      (Id2 & (1U << 12)) == 0) {
+    DEBUG ((DEBUG_ERROR,
+      "[KUFSMMU] sid %x unsupported geometry id0 %x id1 %x id2 %x\n",
+      Sid, Num, Id1, Id2));
+    return;
+  }
 
   /* Prefer the slot that already matches this stream id. */
   for (Index = 0; Index < Num; Index++) {
@@ -149,19 +178,62 @@ KebabSmmuOpenStream (
     return;
   }
 
-  S2cr = MmioRead32 (KEBAB_SMMU_BASE + KEBAB_SMMU_S2CR (Slot));
+  /* Take a context bank no other stream references and whose translation is off. */
+  for (Index = 0; Index < Banks; Index++) {
+    UINT32  Candidate = Banks - 1U - Index;
+    BOOLEAN Used = FALSE;
+
+    for (J = 0; J < Num; J++) {
+      if (J == Slot) {
+        continue;
+      }
+      Smr = MmioRead32 (KEBAB_SMMU_BASE + KEBAB_SMMU_SMR (J));
+      if ((Smr & KEBAB_SMMU_SMR_VALID) == 0) {
+        continue;
+      }
+      S2cr = MmioRead32 (KEBAB_SMMU_BASE + KEBAB_SMMU_S2CR (J));
+      if (((S2cr >> 16) & 3U) == 0 && (S2cr & 0xFFU) == Candidate) {
+        Used = TRUE;
+        break;
+      }
+    }
+    if (Used) {
+      continue;
+    }
+    if ((MmioRead32 (KEBAB_SMMU_BASE + (Pages + Candidate) * 4096U) & 1U) != 0) {
+      continue;
+    }
+    Bank = Candidate;
+    break;
+  }
+
+  if (Bank == 0xFFFFFFFFU) {
+    DEBUG ((DEBUG_ERROR, "[KUFSMMU] sid %x: no free bypass context bank of %u\n",
+      Sid, Banks));
+    return;
+  }
+
   Smr  = MmioRead32 (KEBAB_SMMU_BASE + KEBAB_SMMU_SMR (Slot));
-  DEBUG ((DEBUG_ERROR, "[KUFSMMU] sid %x slot %u before smr %x s2cr %x\n",
-    Sid, Slot, Smr, S2cr));
+  S2cr = MmioRead32 (KEBAB_SMMU_BASE + KEBAB_SMMU_S2CR (Slot));
+  DEBUG ((DEBUG_ERROR, "[KUFSMMU] sid %x slot %u bank %u before smr %x s2cr %x\n",
+    Sid, Slot, Bank, Smr, S2cr));
 
-  /* Bypass first, so a transient match can never reach a stale context bank. */
-  MmioWrite32 (KEBAB_SMMU_BASE + KEBAB_SMMU_S2CR (Slot), KEBAB_SMMU_S2CR_BYPASS);
-  MmioWrite32 (KEBAB_SMMU_BASE + KEBAB_SMMU_SMR (Slot), KEBAB_SMMU_SMR_VALID | Sid);
+  MmioWrite32 (KEBAB_SMMU_BASE + (Pages + Bank) * 4096U, 0);
+  MmioWrite32 (KEBAB_SMMU_BASE + KEBAB_SMMU_CBA2R (Bank), 1);
+  MmioWrite32 (KEBAB_SMMU_BASE + KEBAB_SMMU_CBAR (Bank), 0x10000);
+  MmioWrite32 (KEBAB_SMMU_BASE + KEBAB_SMMU_S2CR (Slot), Bank);
+  MmioWrite32 (KEBAB_SMMU_BASE + KEBAB_SMMU_SMR (Slot),
+    KEBAB_SMMU_SMR_VALID | (Sid & 0xFFFFU));
+  MemoryFence ();
 
-  DEBUG ((DEBUG_ERROR, "[KUFSMMU] sid %x slot %u after smr %x s2cr %x\n",
-    Sid, Slot,
+  DEBUG ((DEBUG_ERROR,
+    "[KUFSMMU] sid %x slot %u bank %u after smr %x s2cr %x cbar %x cba2r %x sctlr %x\n",
+    Sid, Slot, Bank,
     MmioRead32 (KEBAB_SMMU_BASE + KEBAB_SMMU_SMR (Slot)),
-    MmioRead32 (KEBAB_SMMU_BASE + KEBAB_SMMU_S2CR (Slot))));
+    MmioRead32 (KEBAB_SMMU_BASE + KEBAB_SMMU_S2CR (Slot)),
+    MmioRead32 (KEBAB_SMMU_BASE + KEBAB_SMMU_CBAR (Bank)),
+    MmioRead32 (KEBAB_SMMU_BASE + KEBAB_SMMU_CBA2R (Bank)),
+    MmioRead32 (KEBAB_SMMU_BASE + (Pages + Bank) * 4096U)));
 }
 
 STATIC

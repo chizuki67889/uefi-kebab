@@ -12,28 +12,32 @@ What this fork adds to Mu-Silicium for kebab:
 | `UniXNUPkg/Driver/UniXNURamDiskDxe` | upstream UniXNU driver, included per the required integration: publishes the boot image's Android ramdisk through the Mu-Silicium FDT initrd handoff |
 | `SiliciumPkg/Drivers/KebabFwLogDxe` | firmware log ring, printed by XNU |
 | `SiliciumPkg/Drivers/KebabRpmhProbeDxe` | locates the RPMh protocol and prints its vtable |
-| `SiliciumPkg/Drivers/KebabUfsClockDxe` | UFS GDSC, branch clocks, RCG roots, SMMU stream re-open, and the vendor QMP v4 PHY bring-up |
-| `SiliciumPkg/Drivers/QcomUfsDxe` | UFS host adapter for the EDK2 `UfsPassThruDxe`/`ScsiBusDxe`/`ScsiDiskDxe` stack, adapted from [GFander/kebab-UEFI](https://github.com/GFander/kebab-UEFI) under BSD-2-Clause-Patent |
+| `SiliciumPkg/Drivers/KebabUfsClockDxe` | UFS GDSC, branch clocks, RCG roots, SMMU stream mapping through bypass context banks, and the vendor QMP v4 PHY bring-up |
+| `SiliciumPkg/Drivers/QcomUfsDxe` | source-only UFS host adapter for the EDK2 `UfsPassThruDxe`/`ScsiBusDxe`/`ScsiDiskDxe` stack, adapted from [GFander/kebab-UEFI](https://github.com/GFander/kebab-UEFI) under BSD-2-Clause-Patent; retained for reference but not built since 2026-12-21 |
 
-`KebabUfsClockDxe` exists because XNU cannot do that work itself: a store to
-`REG_UFS_CFG1` never retires once the QSERDES PLL is reset, `phy+0x0d80` cannot
-be read, and UIC DME commands wedge the controller. Running
+`KebabUfsClockDxe` exists because XNU cannot do the PHY/clock bring-up itself:
+a store to `REG_UFS_CFG1` never retires once the QSERDES PLL is reset,
+`phy+0x0d80` cannot be read, and UIC DME commands wedge the controller. Running
 `ufs_qcom_power_up_sequence()` here is what brought the link up on 2026-12-13;
-`pcs raw 1 ready 1 at 0 ms` in the log is that result.
+`pcs raw 1 ready 1 at 0 ms` in the log is that result. Since the kernel UFS
+bring-up the driver also maps the two UFS stream IDs (`0x0e0` and `0x4e0`)
+through unused bypass context banks (`SCTLR=0`, `CBAR=0x10000`, `CBA2R=1`)
+instead of a `TYPE=BYPASS` S2CR entry; the kernel writes the same mapping again
+before its first doorbell.
 
-The kebab platform also builds the EDK2 UFS stack (`UfsPassThruDxe`,
-`ScsiBusDxe`, `ScsiDiskDxe`) around `QcomUfsDxe`, and disables the vendor
-`Binaries/kebab/QcomPkg/Drivers/UFSDxe` because it fails in its entry point.
-`QcomUfsDxe` keeps `SkipHceReenable=TRUE` and, since 2026-12-20, sets
-`SkipLinkStartup=TRUE`: the firmware link is already up (HCS reports DP) and
-`DME_LINKSTARTUP` returns UIC result `0x1` (FAILURE), so the host adopts the
-existing link instead of starting it again. It carries `[KUFSUFS]`,
-`[KUFSERR]` and `[KUFSOK]` debug output while the stack is being debugged; the
-milestones (`controller init`, `NOP IN`, `device init`, LUN scan,
-`ExtScsiPassThru installed`) are in `Resources/MuPatches/mu-basecore-kebab.patch`.
-The menu still boots, but the UEFI stack has not read UFS yet: after adopting
-the link it drops to 900E in the UEFI stage (likely the first UTRL doorbell,
-2026-12-20), the same data-path wall the kernel sees.
+The kebab DSC/FDF no longer build the EDK2 UFS stack (`UfsPassThruDxe`,
+`ScsiBusDxe`, `ScsiDiskDxe`) or its `QcomUfsDxe` adapter; the adapter source
+stays in the tree for reference and is not in the FV. The vendor
+`Binaries/kebab/QcomPkg/Drivers/UFSDxe` remains disabled because it fails in
+its entry point. The kernel's `kebab_ufs.c` driver now owns the controller and
+takes over the host/link state ABL left behind.
+
+The open-source UEFI stack was removed after it installed and bound through the
+PreLinkStartup callback but then failed: `DME_LINKSTARTUP` returned UIC result
+`0x1` (FAILURE) while HCS already reported DP, and a `SkipLinkStartup=TRUE`
+build dropped to 900E during the UEFI stage before reading any UFS descriptor.
+Removing it also removed its failed link-startup and host interrupts from the
+handoff to the kernel. The menu still boots.
 
 The FD is the 3 MiB FVMAIN only. The payload FAT image travels in the boot image
 as its Android ramdisk; `UniXNURamDiskDxe` finds it through the

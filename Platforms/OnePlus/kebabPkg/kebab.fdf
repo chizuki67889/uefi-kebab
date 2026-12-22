@@ -84,10 +84,6 @@ READ_LOCK_STATUS   = TRUE
   INF SiliciumPkg/Drivers/KebabFwLogDxe/KebabFwLogDxe.inf
 INF SiliciumPkg/Drivers/KebabRpmhProbeDxe/KebabRpmhProbeDxe.inf
 INF SiliciumPkg/Drivers/KebabUfsClockDxe/KebabUfsClockDxe.inf
-INF SiliciumPkg/Drivers/QcomUfsDxe/QcomUfsDxe.inf
-INF MdeModulePkg/Bus/Ufs/UfsPassThruDxe/UfsPassThruDxe.inf
-INF MdeModulePkg/Bus/Scsi/ScsiBusDxe/ScsiBusDxe.inf
-INF MdeModulePkg/Bus/Scsi/ScsiDiskDxe/ScsiDiskDxe.inf
 
 !include Include/DXE.inc
   !include Include/RAW.inc

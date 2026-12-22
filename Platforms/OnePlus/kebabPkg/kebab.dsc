@@ -85,10 +85,6 @@
   SiliciumPkg/Drivers/KebabFwLogDxe/KebabFwLogDxe.inf
   SiliciumPkg/Drivers/KebabRpmhProbeDxe/KebabRpmhProbeDxe.inf
   SiliciumPkg/Drivers/KebabUfsClockDxe/KebabUfsClockDxe.inf
-  SiliciumPkg/Drivers/QcomUfsDxe/QcomUfsDxe.inf
-  MdeModulePkg/Bus/Ufs/UfsPassThruDxe/UfsPassThruDxe.inf
-  MdeModulePkg/Bus/Scsi/ScsiBusDxe/ScsiBusDxe.inf
-  MdeModulePkg/Bus/Scsi/ScsiDiskDxe/ScsiDiskDxe.inf
   #
   # ACPI Tables
   #
