@@ -5,6 +5,7 @@
   INF MdeModulePkg/Universal/SecurityStubDxe/SecurityStubDxe.inf
 
   INF Binaries/kebab/QcomPkg/Drivers/TzDxe/ScmDxeLA.inf
+  # KEBAB: TzDxeLA/PILDxe stay unbuilt; with the vendor UFSDxe they black-screen before the menu.
   #INF Binaries/kebab/QcomPkg/Drivers/TzDxe/TzDxeLA.inf
 
   INF MdeModulePkg/Universal/WatchdogTimerDxe/WatchdogTimer.inf
@@ -56,7 +57,7 @@
   INF Binaries/kebab/QcomPkg/Drivers/SPIDxe/SPIDxe.inf
   INF Binaries/kebab/QcomPkg/Drivers/SPMIDxe/SPMIDxe.inf
   INF Binaries/kebab/QcomPkg/Drivers/SdccDxe/SdccDxe.inf
-  # KEBAB: vendor UFSDxe fails at entry; replaced by QcomUfsDxe + EDK2 UFS stack
+  INF Binaries/kebab/QcomPkg/Drivers/UFSDxe/UFSDxe.inf
   INF Binaries/kebab/QcomPkg/Drivers/TLMMDxe/TLMMDxe.inf
   INF Binaries/kebab/QcomPkg/Drivers/FeatureEnablerDxe/FeatureEnablerDxe.inf
 

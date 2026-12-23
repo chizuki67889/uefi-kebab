@@ -20,10 +20,11 @@ files (`.c`, `.h`, `.inf`, `.dec`, `.dsc`, `.fdf`, `.inc`, `.toml`, `.S`, `.md`)
 | `Silicon/Silicium/SiliciumPkg/Drivers/KebabRpmhProbeDxe/` | RPMh protocol probe |
 | `Silicon/Silicium/SiliciumPkg/Library/FrameBufferSerialPortLib/` | form-feed and newline fixes for the frame-buffer console |
 
-No binary, blob or firmware image is added by the fork. The kebab platform
-disables the vendor `Binaries/kebab/QcomPkg/Drivers/UFSDxe` and uses the EDK2
-`UfsPassThruDxe`, `ScsiBusDxe` and `ScsiDiskDxe` components from Mu_Basecore plus
-`QcomUfsDxe` instead.
+No binary, blob or firmware image is added by the fork. The kebab platform does
+not build the EDK2 `UfsPassThruDxe`, `ScsiBusDxe` and `ScsiDiskDxe` components
+or the source-only `QcomUfsDxe` adapter. On 2026-12-23 it re-enabled the vendor
+`Binaries/kebab/QcomPkg/Drivers/UFSDxe` from upstream for firmware-side
+host/IOMMU initialization experiments.
 
 ## What it inherits from upstream
 

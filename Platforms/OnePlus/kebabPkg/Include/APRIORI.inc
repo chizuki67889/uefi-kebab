@@ -41,7 +41,7 @@ APRIORI DXE {
   INF MdeModulePkg/Universal/Disk/UnicodeCollation/EnglishDxe/EnglishDxe.inf
 
   INF Binaries/kebab/QcomPkg/Drivers/SdccDxe/SdccDxe.inf
-  # KEBAB: vendor UFSDxe fails at entry; replaced by QcomUfsDxe + EDK2 UFS stack
+  INF Binaries/kebab/QcomPkg/Drivers/UFSDxe/UFSDxe.inf
 
   INF FatPkg/EnhancedFatDxe/Fat.inf
 

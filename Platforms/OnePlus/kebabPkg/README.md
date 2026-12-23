@@ -27,10 +27,15 @@ before its first doorbell.
 
 The kebab DSC/FDF no longer build the EDK2 UFS stack (`UfsPassThruDxe`,
 `ScsiBusDxe`, `ScsiDiskDxe`) or its `QcomUfsDxe` adapter; the adapter source
-stays in the tree for reference and is not in the FV. The vendor
-`Binaries/kebab/QcomPkg/Drivers/UFSDxe` remains disabled because it fails in
-its entry point. The kernel's `kebab_ufs.c` driver now owns the controller and
-takes over the host/link state ABL left behind.
+stays in the tree for reference and is not in the FV. On 2026-12-23 the vendor
+`Binaries/kebab/QcomPkg/Drivers/UFSDxe` was re-enabled in `DXE.inc` and
+`APRIORI.inc` to provide firmware-side UFS host and IOMMU initialization. It
+reaches the kernel and supplies a host/SMMU baseline, but the kernel's first
+descriptor fetch still stalls. `TzDxeLA` and `PILDxe` remain out of the FV:
+adding them with the vendor UFSDxe black-screened before the menu (FD
+`ab773f91...`), while the UFSDxe-only build (FD `9cee0e4d...`) boots to the
+kernel. The kernel's `kebab_ufs.c` driver now owns the controller and installs
+both request-list bases and clears the AH8 idle timer itself.
 
 The open-source UEFI stack was removed after it installed and bound through the
 PreLinkStartup callback but then failed: `DME_LINKSTARTUP` returned UIC result

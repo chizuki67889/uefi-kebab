@@ -66,14 +66,17 @@ binaries it inherits from upstream, is in `NOTICE.md`.
 
 The kebab DSC/FDF no longer build the EDK2 UFS stack (`UfsPassThruDxe`,
 `ScsiBusDxe`, `ScsiDiskDxe`) or its `QcomUfsDxe` adapter; the adapter source
-remains for reference and is not in the FV. The vendor
-`Binaries/kebab/QcomPkg/Drivers/UFSDxe` stays disabled. On 2026-12-20 the
-open-source stack installed, bound through the PreLinkStartup callback, and
-failed because `DME_LINKSTARTUP` returned UIC result `0x1` (FAILURE) while HCS
-already reported DP; adopting the existing link dropped to 900E during the
-UEFI stage before reading any UFS descriptor. The kernel `kebab_ufs.c` driver
-now owns the controller; the measurements and the remaining data-path work are
-in the device repository's `docs/bring-up.md`.
+remains for reference and is not in the FV. On 2026-12-23 the vendor
+`Binaries/kebab/QcomPkg/Drivers/UFSDxe` was re-enabled in `DXE.inc` and
+`APRIORI.inc` for firmware-side host/IOMMU initialization; it reaches the
+kernel, but the kernel's first descriptor fetch still stalls. `TzDxeLA` and
+`PILDxe` stay unbuilt: adding them with the vendor UFSDxe black-screened before
+the menu. On 2026-12-20 the open-source stack had installed, bound through the
+PreLinkStartup callback, and failed because `DME_LINKSTARTUP` returned UIC
+result `0x1` (FAILURE) while HCS already reported DP; adopting the existing link
+dropped to 900E during the UEFI stage before reading any UFS descriptor. The
+kernel `kebab_ufs.c` driver now owns the controller; the measurements and the
+remaining data-path work are in the device repository's `docs/bring-up.md`.
 
 `DeviceBuild.py` is upstream's Python build helper and is not used by the device
 pipeline; the packaging script drives EDK II directly.
