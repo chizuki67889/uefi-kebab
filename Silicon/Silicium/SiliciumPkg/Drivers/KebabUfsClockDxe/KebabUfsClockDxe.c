@@ -29,6 +29,10 @@
 #include <Library/IoLib.h>
 #include <Library/BaseLib.h>
 
+#ifndef KEBAB_UFS_DUMP_ONLY
+#define KEBAB_UFS_DUMP_ONLY 0
+#endif
+
 #define KEBAB_GCC_BASE        0x00100000ULL
 #define KEBAB_PHY_BASE        0x01D87000ULL
 #define KEBAB_UFS_HC_BASE     0x01D84000ULL
@@ -49,6 +53,12 @@
 #define KEBAB_UFS_UIC_ARG1    0x094
 #define KEBAB_UFS_UIC_ARG2    0x098
 #define KEBAB_UFS_UIC_ARG3    0x09C
+#define KEBAB_UFS_UTRLBA      0x050
+#define KEBAB_UFS_UTRLBAU     0x054
+#define KEBAB_UFS_UTMRLBA     0x070
+#define KEBAB_UFS_UTMRLBAU    0x074
+#define KEBAB_UFS_UTRLRSR     0x060
+#define KEBAB_UFS_UTMRLRSR    0x080
 #define KEBAB_UFS_IS_UCCS     (1U << 10)
 #define KEBAB_UFS_HCS_UIC_READY  (1U << 4)
 
@@ -75,6 +85,9 @@
 #define KEBAB_SMMU_CBA2R(n)    (0x1800 + ((n) * 4))
 #define KEBAB_SMMU_SMR_VALID   (1U << 31)
 #define KEBAB_SMMU_S2CR_BYPASS (1U << 16)
+#define KEBAB_SMMU_CB_FSR     0x58
+#define KEBAB_SMMU_CB_FAR     0x60
+#define KEBAB_SMMU_CB_TTBR0   0x20
 #define KEBAB_SMMU_TLBIALLNSNH 0x070
 #define KEBAB_SMMU_STLBGSTATUS 0x074
 
@@ -378,6 +391,106 @@ KebabUfsClockRcg (
   /* deliberately no read-back: that read is what stalls the bus */
 }
 
+#if KEBAB_UFS_DUMP_ONLY
+STATIC
+VOID
+KebabUfsDumpSmmu (
+  VOID
+  )
+{
+  STATIC CONST UINT32  Sids[] = { 0x0e0U, 0x4e0U };
+  UINT32  Id0;
+  UINT32  Id1;
+  UINT32  Id2;
+  UINT32  Streams;
+  UINT32  Banks;
+  UINT32  Pages;
+  UINT32  Index;
+  UINT32  N;
+
+  Id0 = MmioRead32 (KEBAB_SMMU_BASE + KEBAB_SMMU_ID0);
+  Id1 = MmioRead32 (KEBAB_SMMU_BASE + KEBAB_SMMU_ID1);
+  Id2 = MmioRead32 (KEBAB_SMMU_BASE + KEBAB_SMMU_ID2);
+  DEBUG ((DEBUG_ERROR,
+    "[KUFSNATIVE] smmu scr0 %x acr %x id0 %x id1 %x id2 %x gfsr %x gsyn0 %x gsyn1 %x\n",
+    MmioRead32 (KEBAB_SMMU_BASE + 0x00), MmioRead32 (KEBAB_SMMU_BASE + 0x30),
+    Id0, Id1, Id2, MmioRead32 (KEBAB_SMMU_BASE + 0x48),
+    MmioRead32 (KEBAB_SMMU_BASE + 0x50), MmioRead32 (KEBAB_SMMU_BASE + 0x54)));
+  Streams = Id0 & 0xFFU;
+  Banks = Id1 & 0xFFU;
+  Pages = 1U << (((Id1 >> 28) & 7U) + 1U);
+  if (Streams == 0 || Streams > 128 || Banks < 2 || Banks > 128 || Pages > 128 ||
+      (Pages + Banks) * 4096U > 0xD0000U || (Id1 >> 31) != 0 ||
+      (Id2 & (1U << 12)) == 0) {
+    DEBUG ((DEBUG_ERROR, "[KUFSNATIVE] smmu unsupported geometry\n"));
+    return;
+  }
+  for (N = 0; N < ARRAY_SIZE (Sids); N++) {
+    UINT32  Sid = Sids[N];
+    BOOLEAN Matched = FALSE;
+    for (Index = 0; Index < Streams; Index++) {
+      UINT32  Smr = MmioRead32 (KEBAB_SMMU_BASE + KEBAB_SMMU_SMR (Index));
+      UINT32  Mask;
+      UINT32  S2cr;
+      UINT32  Bank;
+      UINT32  Type;
+      if ((Smr & 0x80000000U) == 0) {
+        continue;
+      }
+      Mask = (Smr >> 16) & 0x7FFFU;
+      if (((Smr ^ Sid) & 0xFFFFU & ~Mask) != 0) {
+        continue;
+      }
+      Matched = TRUE;
+      S2cr = MmioRead32 (KEBAB_SMMU_BASE + KEBAB_SMMU_S2CR (Index));
+      Bank = S2cr & 0xFFU;
+      Type = (S2cr >> 16) & 3U;
+      DEBUG ((DEBUG_ERROR,
+        "[KUFSNATIVE] smmu match sid %x slot %u smr %x mask %x s2cr %x bank %u type %u\n",
+        Sid, Index, Smr, Mask, S2cr, Bank, Type));
+      if (Type == 0 && Bank < Banks) {
+        UINT32  Cb = (Pages + Bank) * 4096U;
+        UINT32  Cbar = MmioRead32 (KEBAB_SMMU_BASE + KEBAB_SMMU_CBAR (Bank));
+        UINT32  Cba2r = MmioRead32 (KEBAB_SMMU_BASE + KEBAB_SMMU_CBA2R (Bank));
+        UINT32  Sctlr = MmioRead32 (KEBAB_SMMU_BASE + Cb);
+        UINT32  CbFsr = MmioRead32 (KEBAB_SMMU_BASE + Cb + KEBAB_SMMU_CB_FSR);
+        UINT32  CbFar = MmioRead32 (KEBAB_SMMU_BASE + Cb + KEBAB_SMMU_CB_FAR);
+        UINT32  Ttbr0Lo = MmioRead32 (KEBAB_SMMU_BASE + Cb + KEBAB_SMMU_CB_TTBR0);
+        UINT32  Ttbr0Hi = MmioRead32 (KEBAB_SMMU_BASE + Cb + KEBAB_SMMU_CB_TTBR0 + 4);
+        DEBUG ((DEBUG_ERROR,
+          "[KUFSNATIVE] smmu cb sid %x slot %u bank %u cbar %x cba2r %x sctlr %x cb_fsr %x cb_far %x ttbr0 %08x%08x\n",
+          Sid, Index, Bank, Cbar, Cba2r, Sctlr, CbFsr, CbFar, Ttbr0Hi, Ttbr0Lo));
+      }
+    }
+    if (!Matched) {
+      DEBUG ((DEBUG_ERROR, "[KUFSNATIVE] smmu no match sid %x\n", Sid));
+    }
+  }
+}
+
+STATIC
+VOID
+KebabUfsDumpNative (
+  VOID
+  )
+{
+  DEBUG ((DEBUG_ERROR,
+    "[KUFSNATIVE] dump-only: no clock/PHY/SMMU writes\n"));
+  DEBUG ((DEBUG_ERROR,
+    "[KUFSNATIVE] HCE %x HCS %x IS %x UTRLBA %x UTRLBAU %x UTMRLBA %x UTMRLBAU %x UTRLRSR %x UTMRLRSR %x\n",
+    MmioRead32 (KEBAB_UFS_HC_BASE + KEBAB_UFS_HCE),
+    MmioRead32 (KEBAB_UFS_HC_BASE + KEBAB_UFS_HCS),
+    MmioRead32 (KEBAB_UFS_HC_BASE + KEBAB_UFS_IS),
+    MmioRead32 (KEBAB_UFS_HC_BASE + KEBAB_UFS_UTRLBA),
+    MmioRead32 (KEBAB_UFS_HC_BASE + KEBAB_UFS_UTRLBAU),
+    MmioRead32 (KEBAB_UFS_HC_BASE + KEBAB_UFS_UTMRLBA),
+    MmioRead32 (KEBAB_UFS_HC_BASE + KEBAB_UFS_UTMRLBAU),
+    MmioRead32 (KEBAB_UFS_HC_BASE + KEBAB_UFS_UTRLRSR),
+    MmioRead32 (KEBAB_UFS_HC_BASE + KEBAB_UFS_UTMRLRSR)));
+  KebabUfsDumpSmmu ();
+}
+#endif
+
 EFI_STATUS
 EFIAPI
 KebabUfsClockDxeEntry (
@@ -393,6 +506,11 @@ KebabUfsClockDxeEntry (
   UINT32               Gdsc;
   UINT32               Index;
   UINT32               Value;
+
+#if KEBAB_UFS_DUMP_ONLY
+  KebabUfsDumpNative ();
+  return EFI_SUCCESS;
+#endif
 
   /* 1. power domain */
   Gdsc = MmioRead32 (KEBAB_GCC_BASE + 0x77004);

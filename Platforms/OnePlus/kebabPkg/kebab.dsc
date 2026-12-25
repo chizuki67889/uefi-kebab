@@ -35,6 +35,9 @@
 
 !include KonaPkg/KonaPkg.dsc.inc
 
+[BuildOptions]
+  *_CLANGPDB_*_CC_FLAGS = -D KEBAB_UFS_DUMP_ONLY=$(KEBAB_UFS_DUMP_ONLY)
+
 [PcdsFixedAtBuild]
 
   #

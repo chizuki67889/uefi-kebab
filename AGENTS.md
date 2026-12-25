@@ -51,18 +51,21 @@ checkout before the build and reverts it afterwards.
 | `Platforms/OnePlus/kebabPkg/` | DSC, FDF, APRIORI/DXE includes, memory and configuration maps |
 | `Platforms/OnePlus/kebabPkg/Driver/KebabBootLog/` | 32-byte boot checkpoint ring the kernel reads |
 | `UniXNUPkg/Driver/UniXNURamDiskDxe` (upstream) | publishes the boot image's payload ramdisk through the FDT handoff; the payload is no longer embedded in the FD |
-| `Silicon/Silicium/SiliciumPkg/Drivers/KebabUfsClockDxe/` | UFS GDSC, branch clocks, RCG roots, SMMU stream mapping through bypass context banks, vendor QMP v4 PHY bring-up |
+| `Silicon/Silicium/SiliciumPkg/Drivers/KebabUfsClockDxe/` | UFS GDSC, branch clocks, RCG roots, SMMU stream mapping through bypass context banks, vendor QMP v4 PHY bring-up; optional `KEBAB_UFS_DUMP_ONLY=1` read-only host/SMMU dump mode |
 | `Silicon/Silicium/SiliciumPkg/Drivers/QcomUfsDxe/` | source-only UFS host adapter for the EDK2 UFS stack (from GFander/kebab-UEFI); not built since 2026-12-21 |
 | `Silicon/Silicium/SiliciumPkg/Drivers/KebabFwLogDxe/`, `Include/KebabFwLog.h` | firmware log ring |
 | `Silicon/Silicium/SiliciumPkg/Drivers/KebabRpmhProbeDxe/` | RPMh protocol probe |
 | `Resources/MuPatches/` | patches for the edk2 (Mu_Basecore) checkout |
 
-`KebabUfsClockDxe` runs its PHY bring-up every boot: XNU cannot do that work
-itself (a store to `REG_UFS_CFG1` never retires, `phy+0x0d80` cannot be read,
-UIC DME commands wedge the controller). It also maps the UFS streams through
-bypass context banks (`SCTLR=0`, `CBAR=0x10000`, `CBA2R=1`) rather than a
-`TYPE=BYPASS` S2CR entry. The provenance of the fork, including the vendor
-binaries it inherits from upstream, is in `NOTICE.md`.
+`KebabUfsClockDxe` normally runs its PHY bring-up every boot: XNU cannot do that
+work itself (a store to `REG_UFS_CFG1` never retires, `phy+0x0d80` cannot be
+read, UIC DME commands wedge the controller). It also maps the UFS streams
+through bypass context banks (`SCTLR=0`, `CBAR=0x10000`, `CBA2R=1`) rather than a
+`TYPE=BYPASS` S2CR entry. With `KEBAB_UFS_DUMP_ONLY=1` it instead prints the
+untouched `UFSDxe` HCE/HCS/UTRLBA/UTMRLBA and apps-SMMU state for `0x0e0`/
+`0x4e0`, then returns `EFI_SUCCESS` before any UFS, clock, PHY or SMMU write.
+The default is `KEBAB_UFS_DUMP_ONLY=0`. The provenance of the fork, including
+the vendor binaries it inherits from upstream, is in `NOTICE.md`.
 
 The kebab DSC/FDF no longer build the EDK2 UFS stack (`UfsPassThruDxe`,
 `ScsiBusDxe`, `ScsiDiskDxe`) or its `QcomUfsDxe` adapter; the adapter source

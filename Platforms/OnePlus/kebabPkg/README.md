@@ -12,7 +12,7 @@ What this fork adds to Mu-Silicium for kebab:
 | `UniXNUPkg/Driver/UniXNURamDiskDxe` | upstream UniXNU driver, included per the required integration: publishes the boot image's Android ramdisk through the Mu-Silicium FDT initrd handoff |
 | `SiliciumPkg/Drivers/KebabFwLogDxe` | firmware log ring, printed by XNU |
 | `SiliciumPkg/Drivers/KebabRpmhProbeDxe` | locates the RPMh protocol and prints its vtable |
-| `SiliciumPkg/Drivers/KebabUfsClockDxe` | UFS GDSC, branch clocks, RCG roots, SMMU stream mapping through bypass context banks, and the vendor QMP v4 PHY bring-up |
+| `SiliciumPkg/Drivers/KebabUfsClockDxe` | UFS GDSC, branch clocks, RCG roots, SMMU stream mapping through bypass context banks, and the vendor QMP v4 PHY bring-up; optional `KEBAB_UFS_DUMP_ONLY=1` read-only host/SMMU dump mode |
 | `SiliciumPkg/Drivers/QcomUfsDxe` | source-only UFS host adapter for the EDK2 `UfsPassThruDxe`/`ScsiBusDxe`/`ScsiDiskDxe` stack, adapted from [GFander/kebab-UEFI](https://github.com/GFander/kebab-UEFI) under BSD-2-Clause-Patent; retained for reference but not built since 2026-12-21 |
 
 `KebabUfsClockDxe` exists because XNU cannot do the PHY/clock bring-up itself:
@@ -24,6 +24,12 @@ bring-up the driver also maps the two UFS stream IDs (`0x0e0` and `0x4e0`)
 through unused bypass context banks (`SCTLR=0`, `CBAR=0x10000`, `CBA2R=1`)
 instead of a `TYPE=BYPASS` S2CR entry; the kernel writes the same mapping again
 before its first doorbell.
+
+`KEBAB_UFS_DUMP_ONLY=1` is a compile-time diagnostic mode (default 0). It prints
+the untouched `UFSDxe` HCE/HCS/UTRLBA/UTMRLBA and the apps-SMMU state for
+`0x0e0`/`0x4e0` (including mask matches and the full context-bank registers),
+then returns `EFI_SUCCESS` before any UFS, clock, PHY or SMMU write. The device
+Experiment C images use this mode and let the kernel install the SMMU mapping.
 
 The kebab DSC/FDF no longer build the EDK2 UFS stack (`UfsPassThruDxe`,
 `ScsiBusDxe`, `ScsiDiskDxe`) or its `QcomUfsDxe` adapter; the adapter source
